@@ -140,7 +140,14 @@ async function main() {
         techOpen: !!(document.getElementById('tech-details')&&document.getElementById('tech-details').open),
         overflow: document.documentElement.scrollWidth - window.innerWidth,
         bigTop: big?Math.round(big.getBoundingClientRect().top):null,
-        pillVisible: !!(pr&&pr.width>0&&pr.top>=0&&pr.top<80)
+        pillVisible: !!(pr&&pr.width>0&&pr.top>=0&&pr.top<80),
+        traceCard: !!document.getElementById('trace-card'),
+        traceSources: [].slice.call(document.querySelectorAll('#trace-card a.trace-src')).map(function(a){return {label:a.textContent.trim(), href:a.getAttribute('href')};}),
+        traceHrefs: [].slice.call(document.querySelectorAll('#trace-card a')).map(function(a){return a.getAttribute('href')||'';}),
+        traceProblems: [].slice.call(document.querySelectorAll('#trace-card .trace-problem, #trace-card .trace-missing')).map(function(e){return (e.textContent||'').replace(/\s+/g,' ').trim();}),
+        traceEids: [].slice.call(document.querySelectorAll('#trace-card .trace-eid')).map(function(e){return (e.textContent||'').trim();}),
+        traceMaterials: [].slice.call(document.querySelectorAll('#trace-card .trace-material > summary')).map(function(e){return (e.textContent||'').replace(/\s+/g,' ').trim();}),
+        traceText: (document.getElementById('trace-card')?document.getElementById('trace-card').textContent:'').replace(/\s+/g,' ').trim()
       });
     })()`;
 
@@ -166,6 +173,10 @@ async function main() {
         await setViewport(page, 1440, 1000);
         const m1440 = JSON.parse(await evalOn(page, metricsJs));
         const s1440 = await shot(page, entry.prefix + '-1440.png');
+        await setViewport(page, 390, 844);
+        await evalOn(page, "(function(){var e=document.getElementById('trace-card'); if(e) e.scrollIntoView({block:'start'});})()");
+        await sleep(180);
+        const sTrace = await shot(page, entry.prefix + '-trace-390.png');
         await send('Target.closeTarget', { targetId: page.targetId });
 
         // 旧报告（legacy 正式双门签名 HTML）在同一浏览器渲染后的真实可见文本
@@ -176,11 +187,40 @@ async function main() {
         await send('Target.closeTarget', { targetId: lpage.targetId });
 
         result.entries.push({
-          session: entry.session, ingest: ingestJson, screenshots: [s390, s1440],
+          session: entry.session, ingest: ingestJson, screenshots: [s390, s1440, sTrace],
           mobile390: m390, mobile1440: m1440, legacyText: legacyText, legacyTitle: legacyTitle
         });
       } finally {
         await stopServer(srv);
+      }
+    }
+
+    // 追溯性变体（缺失来源/缺失研究材料/异常链接）：用 simulated-local 声明走同一移动页渲染，仅验证 UI 追溯与安全过滤
+    result.variants = [];
+    for (const v of (MANIFEST.variants || [])) {
+      const vdir = path.join(tmp, 'variant-' + v.name);
+      fs.mkdirSync(vdir, { recursive: true });
+      const vsrv = await startServer(vdir);
+      try {
+        const ing = spawnSync(process.execPath, [INGEST, '--data-dir', vdir, '--input', v.input_path], { encoding: 'utf8', timeout: 10000 });
+        let ingestJson = null;
+        try { ingestJson = JSON.parse((ing.stdout || '').trim()); } catch (e) {}
+        if (!ingestJson || ingestJson.status !== 'accepted') throw new Error('variant ingest failed ' + v.name + ': ' + (ing.stdout || '') + (ing.stderr || ''));
+        const vpage = await openPage();
+        await nav(vpage, vsrv.base + '/login', 390, 844);
+        await evalOn(vpage, `(function(){document.getElementById('username').value='owner';document.getElementById('password').value=${JSON.stringify(vsrv.pwd)};document.getElementById('login-btn').click();})()`);
+        const ok = await waitFor(vpage, "location.pathname==='/app' && window.__localViewer && window.__localViewer.state.latest && document.querySelector('.hero-title')", 5000);
+        if (!ok) throw new Error('variant view failed ' + v.name);
+        await setViewport(vpage, 390, 844);
+        const vm = JSON.parse(await evalOn(vpage, metricsJs));
+        const vs1 = await shot(vpage, v.prefix + '-390.png');
+        await evalOn(vpage, "(function(){var e=document.getElementById('trace-card'); if(e) e.scrollIntoView({block:'start'});})()");
+        await sleep(180);
+        const vs2 = await shot(vpage, v.prefix + '-trace-390.png');
+        await send('Target.closeTarget', { targetId: vpage.targetId });
+        result.variants.push({ name: v.name, session: v.session, ingest: ingestJson, mobile390: vm, screenshots: [vs1, vs2] });
+      } finally {
+        await stopServer(vsrv);
       }
     }
 
@@ -190,7 +230,7 @@ async function main() {
       overflowZero: result.entries.every((e) => e.mobile390.overflow === 0 && e.mobile1440.overflow === 0),
       formalBadgeVisible: result.entries.every((e) => (e.mobile390.badges || []).some((b) => b.indexOf('正式双门 PASS') >= 0)),
       demoPillVisible: result.entries.every((e) => e.mobile390.pillVisible && e.mobile1440.pillVisible),
-      formalSignatureShown: result.entries.every((e) => (e.mobile390.techSignature || '').indexOf('PASS date=2026-10-20') >= 0),
+      formalSignatureShown: result.entries.every((e) => /PASS date=\d{4}-\d{2}-\d{2}/.test(e.mobile390.techSignature || '')),
       techCollapsed: result.entries.every((e) => e.mobile390.techOpen === false)
     };
     fs.writeFileSync(MANIFEST.out_json, JSON.stringify(result, null, 2), 'utf8');

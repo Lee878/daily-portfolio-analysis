@@ -402,11 +402,66 @@
       '</div></details>';
   }
 
+  function traceCard(report) {
+    var v = report.payload.v211 || {};
+    var t = v.trace || {};
+    var html = '<section class="card" id="trace-card"><h2>数据来源与证据追溯</h2>' +
+      '<div class="sub">按输入实际内容展示来源、时点、证据编号与已有研究材料入口；链接仅限公开 http/https、不自动访问；缺失或异常明确标注“不可核验”。</div>';
+    html += '<div class="trace-times">' +
+      '<div><b>报告时点：</b>' + esc(t.report_time || report.report_time || '—') + '</div>' +
+      '<div><b>行情截至：</b>' + esc(t.market_as_of || report.market_as_of || '—') + '</div>' +
+      '<div><b>生成时间：</b>' + esc(t.generated_at || report.generated_at || '—') + '</div>' +
+      '<div><b>持仓档案：</b>' + esc(t.holdings_as_of || report.holdings_as_of || '—') + '</div>' +
+    '</div>';
+    var srcs = t.sources || [];
+    var probs = t.source_problems || [];
+    if (t.sources_missing) {
+      html += '<div class="notice error trace-missing">未提供来源清单（不可核验）</div>';
+    } else {
+      if (!srcs.length) html += '<div class="notice error trace-missing">无可核验来源链接（不可核验）</div>';
+      if (srcs.length) {
+        html += '<ul class="trace-src-list">' + srcs.map(function (x) {
+          return '<li><a class="trace-src" href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">' + esc(x.label) + '</a>' +
+            ' <span class="trace-url">' + esc(x.url) + '</span></li>';
+        }).join('') + '</ul>';
+      }
+      probs.forEach(function (x) {
+        html += '<div class="notice error trace-problem">来源「' + esc(x.label) + '」链接异常：' + esc(x.reason) + '（不可核验，不生成链接）</div>';
+      });
+    }
+    var eids = t.evidence_ids || [];
+    html += '<div class="trace-eids"><b>证据编号：</b>' +
+      ((t.evidence_ids_missing || !eids.length)
+        ? '<span class="muted trace-missing">未提供证据编号（不可核验）</span>'
+        : eids.map(function (id) { return '<span class="trace-eid">' + esc(id) + '</span>'; }).join(' ')) +
+      '</div>';
+    var mats = t.research || [];
+    html += '<div class="trace-materials"><b>已有研究材料：</b>';
+    if (t.research_missing || !mats.length) {
+      html += '<div class="notice error trace-missing">未提供已有研究材料（不可核验）</div>';
+    } else {
+      html += mats.map(function (sec) {
+        var body = '';
+        (sec.items || []).forEach(function (it) {
+          if (it.title) {
+            body += '<div class="trace-mat-item"><b>' + esc(it.title) + '</b>' + (it.code ? ' <small>' + esc(it.code) + '</small>' : '') + '：' + esc((it.lines || []).join(' / ')) + '</div>';
+          } else if (it.text) {
+            body += '<div class="trace-mat-item">' + esc(it.text) + '</div>';
+          }
+        });
+        return '<details class="trace-material"><summary>' + esc(sec.title || '研究材料') + ' · 证据 ' + ((sec.ids || []).length) + ' 个</summary>' +
+          '<div class="trace-material-body">' + (body || '<div class="muted small">该板块无可展示文本。</div>') + '</div></details>';
+      }).join('');
+    }
+    html += '</div></section>';
+    return html;
+  }
+
   function preBody(report) {
     return '<div class="layout"><div class="col">' +
       heroHtml(report) + metaHtml(report) + conditionsCard(report) + changesCard(report) + nextWatchCard(report) +
       '</div><div class="col">' +
-      attentionCard(report) + freshnessCard(report) + credibilityCard(report) + techDetailsHtml(report) +
+      attentionCard(report) + freshnessCard(report) + credibilityCard(report) + traceCard(report) + techDetailsHtml(report) +
     '</div></div>';
   }
   function noonBody(report) {
@@ -415,7 +470,7 @@
       '<section class="card" id="noon-contrib"><h2>半日盈亏贡献（相对昨收）</h2><div class="sub">红正绿负，同时标注 +/−；数据来自 brief.pnl.items</div>' + barsHtml(report.payload.items) + '</section>' +
       triggersOnlyCard(report, 'noon-conditions') +
       '</div><div class="col">' +
-      nextWatchCard(report) + attentionCard(report) + freshnessCard(report) + credibilityCard(report) + techDetailsHtml(report) +
+      nextWatchCard(report) + attentionCard(report) + freshnessCard(report) + credibilityCard(report) + traceCard(report) + techDetailsHtml(report) +
     '</div></div>';
   }
   function postBody(report) {
@@ -423,7 +478,7 @@
       heroHtml(report) + metaHtml(report) + attributionCard(report) + triggersOnlyCard(report, 'post-conditions') + changesCard(report) + nextWatchCard(report) +
       '</div><div class="col">' +
       '<section class="card"><h2>重点持仓 · 五要素</h2><div class="sub">映射自 brief.focus：变化 / 为何 / 依据 / 条件 / 重评</div>' + focusHtml((report.payload.v211 || {}).focus) + '</section>' +
-      attentionCard(report) + freshnessCard(report) + credibilityCard(report) + techDetailsHtml(report) +
+      attentionCard(report) + freshnessCard(report) + credibilityCard(report) + traceCard(report) + techDetailsHtml(report) +
     '</div></div>';
   }
   function genericBody(report) {

@@ -269,4 +269,84 @@ test('隔离副本正式双门回放声明可用，缺签名或门禁未过一�
   assert.ok(r.problems.some((x) => x.includes('双门禁未全部通过')), r.problems.join('；'));
 });
 
+test('来源/时点/证据编号/研究材料入口按输入映射，异常链接过滤且不泄漏原始内容', () => {
+  const rich = load('pre');
+  rich.sources = [
+    { label: '虚构交易所', url: 'https://fictional-exchange.example.com/quote/100001' },
+    { label: '虚构财联社', url: 'https://fictional-wire.example.org/article/200002' }
+  ];
+  rich.blocks = [
+    { kind: 'cards', h2: '虚构持仓｜完整卡片', cards: [{ name: '星海铜业', code: 'DEMO01', concl: '量价共振 [dp-001]', bull: '虚构铜价上行 [nw-002]' }] },
+    { kind: 'prose', h2: '虚构组合盈亏与条件', paras: ['虚构条件计划 [ch-001]，非实际成交。'] }
+  ];
+  const pre = Adapter.mapV211(rich);
+  assert.strictEqual(pre.ok, true, pre.problems.join('；'));
+  const tr = pre.report.payload.v211.trace;
+  assert.strictEqual(tr.sources.length, 2);
+  assert.strictEqual(tr.source_problems.length, 0);
+  assert.strictEqual(tr.sources_missing, false);
+  assert.ok(tr.sources.every((x) => x.url.indexOf('https://') === 0 && x.label));
+  assert.ok(tr.evidence_ids.includes('dp-001') && tr.evidence_ids.includes('nw-002') && tr.evidence_ids.includes('ch-001'));
+  assert.strictEqual(tr.research.length, 2);
+  assert.strictEqual(tr.research[0].title, '虚构持仓｜完整卡片');
+  assert.ok(tr.research[0].ids.includes('dp-001') && tr.research[1].ids.includes('ch-001'));
+  assert.strictEqual(tr.report_time, pre.report.report_time);
+  assert.ok(tr.market_as_of && tr.generated_at && tr.holdings_as_of);
+
+  const bad = load('post');
+  bad.sources = [
+    { label: '脚本', url: 'javascript:alert(1)' },
+    { label: '本地文件', url: 'file:///C:/Users/demo/secret.txt' },
+    { label: '回环', url: 'http://127.0.0.1:8080/private?token=abc' },
+    { label: '账号', url: 'https://user:pass@example.com/a/100001' },
+    { label: '私有参数', url: 'https://example.com/a/100001?access_token=xyz' },
+    { label: '非标端口', url: 'https://example.com:8443/a/100001' },
+    { label: '相对路径', url: '/local/report.html' },
+    { label: '正常来源', url: 'https://fictional-exchange.example.com/quote/100001' }
+  ];
+  const r = Adapter.mapV211(bad);
+  assert.strictEqual(r.ok, true, r.problems.join('；'));
+  const t = r.report.payload.v211.trace;
+  assert.strictEqual(t.sources.length, 1);
+  assert.strictEqual(t.sources[0].label, '正常来源');
+  assert.strictEqual(t.source_problems.length, 7);
+  const dumped = JSON.stringify(r.report);
+  for (const badToken of ['C:/Users', '127.0.0.1', 'token=abc', 'access_token=xyz', 'javascript:', 'file://', 'user:pass', ':8443', '/local/report.html']) {
+    assert.ok(dumped.indexOf(badToken) < 0, '输出不得包含异常原始链接内容：' + badToken);
+  }
+  // safePublicUrl 直接规则
+  for (const u of ['ftp://example.com/a', 'mailto:a@b.com', 'http://localhost/a', 'http://10.0.0.1/a', 'http://192.168.1.2/a', 'javascript:void(0)', 'example.com/a']) {
+    assert.strictEqual(Adapter.safePublicUrl(u).ok, false, u + ' 应被拒绝');
+  }
+  const okUrl = Adapter.safePublicUrl('https://example.com/articles/100001?page=2#frag');
+  assert.strictEqual(okUrl.ok, true);
+  assert.strictEqual(okUrl.url, 'https://example.com/articles/100001?page=2');
+});
+
+test('缺失来源/研究材料/证据编号明确标不可核验，不记为一致', () => {
+  const noSrc = load('noon');
+  delete noSrc.sources;
+  let r = Adapter.mapV211(noSrc);
+  assert.strictEqual(r.ok, true, r.problems.join('；'));
+  assert.strictEqual(r.report.payload.v211.trace.sources_missing, true);
+  assert.strictEqual(r.report.payload.v211.trace.sources.length, 0);
+  assert.ok(r.missing_fields.some((x) => x.includes('sources') && x.includes('不可核验')));
+
+  const noBlocks = load('pre');
+  noBlocks.blocks = [];
+  r = Adapter.mapV211(noBlocks);
+  assert.strictEqual(r.ok, true, r.problems.join('；'));
+  assert.strictEqual(r.report.payload.v211.trace.research_missing, true);
+  assert.strictEqual(r.report.payload.v211.trace.evidence_ids_missing, true);
+  assert.strictEqual(r.report.payload.v211.trace.evidence_ids.length, 0);
+  assert.ok(r.missing_fields.some((x) => x.includes('blocks') && x.includes('不可核验')));
+
+  const noIds = load('pre');
+  noIds.blocks = [{ kind: 'prose', h2: '无编号材料', paras: ['虚构段落没有证据编号。'] }];
+  r = Adapter.mapV211(noIds);
+  assert.strictEqual(r.ok, true, r.problems.join('；'));
+  assert.strictEqual(r.report.payload.v211.trace.research_missing, false);
+  assert.strictEqual(r.report.payload.v211.trace.evidence_ids_missing, true);
+});
+
 console.log('\n' + passed + ' 项适配器回归测试通过');

@@ -50,6 +50,101 @@
     return { ok: false };
   }
 
+  function decodeSafe(str) {
+    try { return decodeURIComponent(str); } catch (e) { return str; }
+  }
+
+  // 链接安全校验：仅允许公开 http/https，不自动访问；拒绝本地路径/内网回环/账号信息/非标准端口/敏感参数
+  function safePublicUrl(raw) {
+    if (typeof raw !== 'string') return { ok: false, reason: '链接缺失或非字符串' };
+    var s = raw.trim();
+    if (!s) return { ok: false, reason: '链接为空' };
+    if (/[\s\u0000-\u001f]/.test(s)) return { ok: false, reason: '链接含空白或控制字符' };
+    if (s.length > 500) return { ok: false, reason: '链接过长' };
+    if (/^[a-zA-Z]:[\\/]/.test(s) || s.indexOf('\\\\') === 0 || s.charAt(0) === '/' || /^file:/i.test(s)) {
+      return { ok: false, reason: '本地路径或非公开协议' };
+    }
+    var m = /^(https?):\/\/([^\/?#]+)([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(s);
+    if (!m) return { ok: false, reason: '仅允许公开 http/https 链接' };
+    var scheme = m[1].toLowerCase();
+    var authority = m[2];
+    if (authority.indexOf('@') >= 0) return { ok: false, reason: '链接含账号信息' };
+    var host = authority.toLowerCase();
+    var pm = /:(\d+)$/.exec(host);
+    if (pm) {
+      var port = Number(pm[1]);
+      if (port !== 80 && port !== 443) return { ok: false, reason: '非标准端口链接' };
+      host = host.slice(0, pm.index);
+    }
+    if (/^\[.*\]$/.test(host)) return { ok: false, reason: '不支持 IP 字面量链接' };
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+      var oct = host.split('.').map(Number);
+      var priv = oct[0] === 10 || oct[0] === 127 || oct[0] === 0
+        || (oct[0] === 172 && oct[1] >= 16 && oct[1] <= 31)
+        || (oct[0] === 192 && oct[1] === 168)
+        || (oct[0] === 169 && oct[1] === 254)
+        || (oct[0] === 100 && oct[1] >= 64 && oct[1] <= 127)
+        || oct[0] >= 224;
+      if (priv) return { ok: false, reason: '内网、回环或保留地址' };
+    }
+    if (!/^[a-z0-9.-]+$/.test(host) || host.indexOf('.') < 1
+        || /(^|\.)(localhost|local|internal|lan|home|corp)$/.test(host)) {
+      return { ok: false, reason: '非公开域名' };
+    }
+    var query = m[4] || '';
+    if (query) {
+      var decoded = decodeSafe(query);
+      if (/(^|[?&])(token|access_token|key|api_key|apikey|secret|password|passwd|pwd|auth|session|sid|sig|signature|uid|user|username|email|file|path|local)=/i.test(query)
+          || /[A-Za-z]:\\|\/Users\/|\/home\/|localhost|127\.0\.0\.1/i.test(decoded)) {
+        return { ok: false, reason: '链接含私有参数或本地路径' };
+      }
+    }
+    // 丢弃 fragment，避免携带私有参数；保留已校验的 path 与 query
+    return { ok: true, url: scheme + '://' + authority + (m[3] || '') + query };
+  }
+
+  function collectResearch(blocks) {
+    var sections = [], ids = [], seen = {};
+    function scan(text) {
+      if (typeof text !== 'string' || !text) return [];
+      var out = [];
+      var re = /\[((?:dp|nw|ch)-\d{3})\]/g, m;
+      while ((m = re.exec(text)) !== null) {
+        var id = m[1];
+        out.push(id);
+        if (!seen[id]) { seen[id] = true; ids.push(id); }
+      }
+      return out;
+    }
+    (blocks || []).forEach(function (b, idx) {
+      if (!isObj(b)) return;
+      var kind = isNonEmptyStr(b.kind) ? b.kind.trim() : 'section';
+      var title = isNonEmptyStr(b.h2) ? b.h2.trim() : ('研究材料 ' + (idx + 1));
+      var secIds = [], items = [];
+      function addIds(arr) { arr.forEach(function (x) { if (secIds.indexOf(x) < 0) secIds.push(x); }); }
+      addIds(scan(title));
+      if (kind === 'cards' && Array.isArray(b.cards)) {
+        b.cards.forEach(function (c) {
+          if (!isObj(c)) return;
+          var lines = [];
+          ['concl', 'bull', 'bear', 'risk', 'pos', 'cons', 'fals', 'act'].forEach(function (k) {
+            if (isNonEmptyStr(c[k])) {
+              lines.push(c[k].trim());
+              addIds(scan(c[k]));
+            }
+          });
+          items.push({ title: isNonEmptyStr(c.name) ? c.name.trim() : '持仓卡片', code: isNonEmptyStr(c.code) ? c.code.trim() : '', lines: lines });
+        });
+      } else if (Array.isArray(b.paras)) {
+        b.paras.forEach(function (p) {
+          if (isNonEmptyStr(p)) { addIds(scan(p)); items.push({ text: p.trim() }); }
+        });
+      }
+      sections.push({ title: title, kind: kind, ids: secIds, items: items });
+    });
+    return { sections: sections, ids: ids };
+  }
+
   function mapV211(input) {
     var problems = [];
     var missing_fields = [];
@@ -285,9 +380,34 @@
     var maxRisk = isObj(brief.max_risk) ? clone(brief.max_risk) : null;
     if (!isObj(brief.max_risk)) missing_fields.push('brief.max_risk（未提供最大风险）');
 
+    // 来源、时点、证据编号与已有研究材料入口（按实际输入映射；缺失明确标不可核验）
+    var sources = [], sourceProblems = [], sourcesMissing = false;
+    if (!Array.isArray(input.sources) || !input.sources.length) {
+      sourcesMissing = true;
+      missing_fields.push('sources（未提供来源清单，不可核验）');
+    } else {
+      input.sources.forEach(function (src, i) {
+        if (!isObj(src)) { sourceProblems.push({ label: '来源' + (i + 1), reason: '条目结构异常' }); return; }
+        var label = isNonEmptyStr(src.label) ? src.label.trim() : ('来源' + (i + 1));
+        if (!isNonEmptyStr(src.url)) { sourceProblems.push({ label: label, reason: '缺少链接' }); return; }
+        var chk = safePublicUrl(src.url);
+        if (!chk.ok) { sourceProblems.push({ label: label, reason: chk.reason }); return; }
+        sources.push({ label: label, url: chk.url });
+      });
+    }
+    var research = { sections: [], ids: [] };
+    var researchMissing = false;
+    if (!Array.isArray(input.blocks) || !input.blocks.length) {
+      researchMissing = true;
+      missing_fields.push('blocks（未提供已有研究材料入口，不可核验）');
+    } else {
+      research = collectResearch(input.blocks);
+    }
+    var evidenceIdsMissing = research.ids.length === 0;
+
     // 目标看板与 2.11 brief 的结构落差：明确列出，不补造
     missing_fields.push('article（2.11 brief 无叙事正文；本地不编造，正式接入需从通过报告门的 HTML/blocks 或新增结构化字段获取）');
-    missing_fields.push('blocks 第三层完整研究资料（本地联调只映射首屏/简报字段，不展开）');
+    if (!researchMissing) missing_fields.push('blocks 第三层完整研究资料（本地联调仅展示板块标题/摘要与证据编号入口，不展开完整研究全文）');
     if (session === 'pre') {
       missing_fields.push('overnight（2.11 无结构化隔夜事件列表）');
       missing_fields.push('verify（2.11 无结构化盘前验证清单；正文仅提供 next_watch 文本）');
@@ -328,7 +448,21 @@
         trade_mode: isNonEmptyStr(brief.trade_mode) ? brief.trade_mode : null,
         trade_note: isNonEmptyStr(brief.trade_note) ? brief.trade_note : '',
         manual_feedback: Array.isArray(brief.manual_feedback) ? clone(brief.manual_feedback) : [],
-        charts: Array.isArray(input.charts) ? clone(input.charts) : []
+        charts: Array.isArray(input.charts) ? clone(input.charts) : [],
+        trace: {
+          report_time: reportTime,
+          generated_at: generatedAt,
+          market_as_of: marketAsOf,
+          holdings_as_of: holdingsDate,
+          freshness: clone(freshness),
+          sources: sources,
+          source_problems: sourceProblems,
+          sources_missing: sourcesMissing,
+          evidence_ids: research.ids,
+          evidence_ids_missing: evidenceIdsMissing,
+          research: research.sections,
+          research_missing: researchMissing
+        }
       }
     };
 
@@ -363,12 +497,14 @@
           '隔离副本内正式报告门 check_report / check_v211_content / check_v211_evidence',
           'daily-gate PASS 签名回读与产物 sha256 记录（仅隔离虚构副本，非生产部署）',
           '2.11 字段到看板字段的只读映射与必填检查',
+          '来源链接安全过滤（仅公开 http/https、不自动访问）与证据编号/研究材料入口映射',
           '时间格式/日历日期/秒级边界及金额/比例/分项一致性（复用 core.js validateReport）'
         ] : [
           '2.11 字段到看板字段的只读映射与必填检查',
           '时间格式/日历日期/秒级边界（复用 core.js）',
           '金额/比例/分项合计与成本一致性（复用 core.js validateReport）',
           '触发状态枚举与时间字段结构检查',
+          '来源链接安全过滤（仅公开 http/https、不自动访问）与证据编号/研究材料入口映射',
           '缺字段拒绝与缺失清单（不补 0、不编造时间）'
         ],
         not_verified: formalMode ? [
@@ -400,6 +536,7 @@
 
   return {
     mapV211: mapV211,
+    safePublicUrl: safePublicUrl,
     SESSION_MAP: SESSION_MAP,
     TRIGGER_STATUS: TRIGGER_STATUS,
     ORDER_STATUS: ORDER_STATUS,

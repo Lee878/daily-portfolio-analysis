@@ -22,10 +22,10 @@
 
 - `v211-adapter.js`：2.11 结构化输入 → 看板报告的只读适配（模拟门禁声明、不伪造签名、缺字段拒绝/列清单、不补 0）；说明见 `docs/V211-READONLY-ADAPTER.md`
 - `fixtures/v211/{pre,noon,post}.json`：三份纯虚构 2.11 结构化输入
-- `verify-adapter.js`：适配器回归（当前 10 项；含标题与 triggers 条数一致性、formal-isolated 正式双门回放声明）
+- `verify-adapter.js`：适配器回归（当前 12 项；含标题与 triggers 条数一致性、formal-isolated 正式双门回放声明、来源安全过滤与证据追溯、缺失不可核验）
 - `local/`：本机回环只读服务与联调（`server.js`、`ingest.js`、`store.js`、`public/`、`verify-local.js` 16 项、`shoot-local.js`、`verify-cloud-prep.js` 6 项）；M1-B 包含阅读首屏、折叠技术详情、到期自动清空、多标签退出/后台恢复/后退/竞态、二期历史筛选与本地提醒预览；运行说明见 `docs/LOCAL-INTEGRATION.md`
 - `cloud-prep/`：云端可行性纯虚构探针（默认 dry-run，不联网；子进程强制 UTF-8 输出）；清单见 `docs/CLOUD-FEASIBILITY-CHECKLIST.md`，空白沙箱启动方案见 `docs/CLOUD-BLANK-SANDBOX-PLAN.md`
-- `regression.js`：统一回归入口（核心 29 + 适配器 10 + 本地联调 16 + 云端准备 6 + 离线单文件检查）
+- `regression.js`：统一回归入口（核心 29 + 适配器 12 + 本地联调 16 + 云端准备 6 + 离线单文件检查）
 - 本地实测截图与审计：`docs/ui-preview/local-integration/`（12 张 390×844 / 1440×1000 截图 + `audit.json`，仅虚构数据）
 
 ## 数据入口规则（复验 D-01 / D-02 / D-03 整改）

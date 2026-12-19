@@ -467,6 +467,7 @@ def main():
         "failure_fallback": {k: v.get("passed") for k, v in formal.get("checks", {}).get("failure_fallback", {}).items()},
         "visible_compare": {s: (formal.get("sessions", {}).get(s, {}).get("visible_compare", {}).get("passed"))
                             for s in SESSIONS},
+        "trace_variants": formal.get("checks", {}).get("trace_variants", {}).get("passed"),
         "unintegrated": formal.get("unintegrated", []),
         "report": "candidate/v2.12/out/formal/formal-replay-report.json",
     }

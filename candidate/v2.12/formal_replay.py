@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import copy
+import datetime as dt
 import hashlib
 import json
 import os
@@ -42,8 +43,23 @@ SESSIONS = ["pre", "noon", "post"]
 SESSION_CN = {"pre": "盘前报告", "noon": "盘中总结", "post": "盘后总结"}
 STATUS_TXT = {"met": "已满足", "not_met": "未满足", "not_active": "未生效",
               "data_insufficient": "数据不足", "unknown": "未知"}
-GEN_AT = {"pre": "2026-10-20 08:31:00", "noon": "2026-10-20 12:06:00", "post": "2026-10-20 18:06:00"}
-SESSION_MARKET = {"pre": ("2026-10-19", "15:00"), "noon": ("2026-10-20", "11:30"), "post": ("2026-10-20", "15:00")}
+GEN_TIME = {"pre": "08:31:00", "noon": "12:06:00", "post": "18:06:00"}
+
+
+def gen_at(date, session):
+    return f"{date} {GEN_TIME[session]}"
+
+
+def prev_date(date):
+    return (dt.date.fromisoformat(date) - dt.timedelta(days=1)).isoformat()
+
+
+def session_market(date, session):
+    if session == "pre":
+        return (prev_date(date), "15:00")
+    if session == "noon":
+        return (date, "11:30")
+    return (date, "15:00")
 CURRENT_PRICE = {"pre": {"DEMO01": (27.4, 0.97), "DEMO02": (43.5, 1.10)},
                  "noon": {"DEMO01": (27.15, -0.91), "DEMO02": (43.65, 0.37)},
                  "post": {"DEMO01": (26.92, -1.75), "DEMO02": (42.85, -2.05)}}
@@ -90,7 +106,7 @@ def sha256_file(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
-def build_evidence(session, ticker, name, cur, chg):
+def build_evidence(session, ticker, name, cur, chg, date=DATE):
     tech = {"price_last": cur, "day_change_pct": chg,
             "ma5": round(cur + 0.3, 2), "ma20": round(cur - 0.2, 2), "ma60": round(cur - 0.6, 2),
             "range_52w_pct": 35.5 if ticker == "DEMO01" else 42.0,
@@ -119,7 +135,7 @@ def build_evidence(session, ticker, name, cur, chg):
     ]
     chains = [{"id": "ch-001", "sector": "虚构铜加工", "lifecycle": "虚构成长期", "status": "verified",
                "evidence_level": "P2", "source": "虚构行业协会"}]
-    return {"schema_version": "1.0", "report_date": DATE, "session": session, "ticker": ticker, "name": name,
+    return {"schema_version": "1.0", "report_date": date, "session": session, "ticker": ticker, "name": name,
             "market": "A股", "instrument": "STOCK", "planned": {}, "data_points": dps,
             "news": news, "chain_notes": chains, "gaps": []}
 
@@ -184,7 +200,7 @@ def extract_signature(html_text):
     return m.group(1) if m else ""
 
 
-def validate_signed_artifact(html_path, data, session, ev_dir):
+def validate_signed_artifact(html_path, data, session, ev_dir, date=DATE):
     """回读正式产物签名、复跑正式门禁、按输入核对 facts 与可见值。返回 (ok, problems, proof)。"""
     problems = []
     p = Path(html_path)
@@ -192,14 +208,14 @@ def validate_signed_artifact(html_path, data, session, ev_dir):
         return False, ["产物不存在"], {}
     html = p.read_text(encoding="utf-8")
     sig = extract_signature(html)
-    want_prefix = f"PASS date={DATE} session={session} evidence=PASS report=PASS"
+    want_prefix = f"PASS date={date} session={session} evidence=PASS report=PASS"
     if not sig.startswith(want_prefix):
         problems.append(f"daily-gate 签名不是正式双门 PASS：{sig or '缺失'}")
     if not re.search(r'<meta name="dpa-layout" content="v211"', html):
         problems.append("产物缺少 v211 版式标记")
     probs = gate.check_v211_content(html)
     problems.extend("报告门复检：" + x for x in probs)
-    ev_probs = gate.check_v211_evidence(html, str(ev_dir), DATE, session)
+    ev_probs = gate.check_v211_evidence(html, str(ev_dir), date, session)
     problems.extend("证据门复检：" + x for x in ev_probs)
     facts = v211.extract_html(html).get("facts") or {}
     brief = (data or {}).get("brief") or {}
@@ -251,9 +267,9 @@ def validate_signed_artifact(html_path, data, session, ev_dir):
     return not problems, problems, proof
 
 
-def build_mobile_input(data, session, proof):
+def build_mobile_input(data, session, proof, date=DATE):
     d = copy.deepcopy(data)
-    d.setdefault("meta", {})["generated_at"] = GEN_AT[session]
+    d.setdefault("meta", {})["generated_at"] = gen_at(date, session)
     d["fixture"] = {
         "demo": True,
         "verification": {
@@ -263,7 +279,7 @@ def build_mobile_input(data, session, proof):
             "signature": proof["signature"],
             "artifact_sha256": proof["sha256"],
             "isolated_fictional": True,
-            "date": DATE,
+            "date": date,
             "session": session,
         },
     }
@@ -280,7 +296,7 @@ def ingest_mobile(data_dir, input_path):
         return {"status": "ingest_error", "stdout": r.stdout, "stderr": r.stderr}
 
 
-def compare_visible(session, data, legacy_text, mobile_text, mobile_metrics):
+def compare_visible(session, data, legacy_text, mobile_text, mobile_metrics, date=DATE):
     rows = {}
     brief = data["brief"]
     pnl = brief["pnl"]
@@ -338,7 +354,7 @@ def compare_visible(session, data, legacy_text, mobile_text, mobile_metrics):
     mm_dd_time = rt[5:16]  # MM-DD HH:MM
     if mm_dd_time not in meta:
         reasons3.append(f"移动页口径条缺少报告时点 {mm_dd_time}")
-    mdate, mtime = SESSION_MARKET[session]
+    mdate, mtime = session_market(date, session)
     if f"{mdate[5:]} {mtime}" not in meta:
         reasons3.append(f"移动页口径条缺少行情截至 {mdate[5:]} {mtime}")
     hold_date = (brief.get("freshness") or [{}])[0].get("date", "")
@@ -346,11 +362,11 @@ def compare_visible(session, data, legacy_text, mobile_text, mobile_metrics):
         reasons3.append("移动页口径条缺少持仓档案日期")
     if hold_date and hold_date[5:] in meta and "非实时" not in meta:
         reasons3.append("移动页口径条未标持仓非实时")
-    if DATE not in legacy_text and DATE[5:] not in legacy_text:
+    if date not in legacy_text and date[5:] not in legacy_text:
         reasons3.append("旧报告未见报告日期")
     rows["时点与数据时效"] = {
         "input": f"报告 {rt}；行情截至 {mdate} {mtime}；持仓档案 {hold_date}（非实时）",
-        "legacy_visible": f"日期 {DATE if DATE in legacy_text else '缺'}；旧版无精确 report_time/行情时刻/持仓日期字段（结构限制）",
+        "legacy_visible": f"日期 {date if date in legacy_text else '缺'}；旧版无精确 report_time/行情时刻/持仓日期字段（结构限制）",
         "mobile_visible": meta,
         "ok": not reasons3, "reasons": reasons3,
     }
@@ -414,24 +430,78 @@ def compare_visible(session, data, legacy_text, mobile_text, mobile_metrics):
         "ok": not reasons5, "reasons": reasons5,
     }
 
-    # 6) 来源链接（旧报告可见、移动页未映射 → 列入未接入，不伪造一致）
-    urls = [s["url"] for s in data.get("sources") or []]
+    # 6) 来源与证据追溯（来源/时点/证据编号/研究材料入口；缺失或异常标不可核验，不记一致）
+    urls = [s.get("url") for s in data.get("sources") or [] if isinstance(s, dict) and s.get("url")]
+    labels = [str(s.get("label") or "") for s in data.get("sources") or [] if isinstance(s, dict) and s.get("label")]
     legacy_urls = [u for u in urls if u in legacy_text or u in data.get("_legacy_html", "")]
-    mobile_has_sources = any(u in mobile_text for u in urls)
-    rows["来源链接"] = {
-        "input": f"{len(urls)} 条虚构来源",
-        "legacy_visible": f"{len(legacy_urls)}/{len(urls)} 条在旧报告来源折叠区",
-        "mobile_visible": "已展示" if mobile_has_sources else "移动页尚未映射来源清单（未接入项，不伪造）",
-        "ok": bool(urls) and len(legacy_urls) == len(urls),
-        "note": "移动页当前仅展示首屏/简报/重点持仓/口径，未映射数据来源清单；列入未接入清单，不把未展示写成一致。",
+    tr_reasons = []
+    if not urls:
+        tr_reasons.append("输入未提供来源（不可核验），不得记为一致")
+        legacy_status = "旧报告未见来源（不可核验）"
+    else:
+        legacy_status = f"{len(legacy_urls)}/{len(urls)} 条在旧报告来源折叠区"
+        if len(legacy_urls) != len(urls):
+            tr_reasons.append("旧报告来源链接缺失")
+    msrc = mobile_metrics.get("traceSources") or []
+    m_urls = [x.get("href") for x in msrc]
+    m_labels = [x.get("label") for x in msrc]
+    hrefs = mobile_metrics.get("traceHrefs") or []
+    unsafe_hrefs = [h for h in hrefs if not re.match(r"^https?://", h or "", re.I)]
+    if unsafe_hrefs:
+        tr_reasons.append(f"移动页出现非公开http/https链接：{unsafe_hrefs[:2]}")
+    forbidden = ["C:/Users", "127.0.0.1", "localhost", "token=", "access_token", "javascript:", "file://", ":8443", "user:pass", "/local/report.html"]
+    leaked = [tok for tok in forbidden if tok in (mobile_text or "") or any(tok in h for h in hrefs)]
+    if leaked:
+        tr_reasons.append(f"移动页暴露异常/私有链接内容：{leaked}")
+    if urls and not mobile_metrics.get("traceCard"):
+        tr_reasons.append("移动页缺少来源与追溯卡片")
+    if urls:
+        if sorted(m_urls) != sorted(urls):
+            tr_reasons.append(f"移动页来源链接与输入不一致：{m_urls} vs {urls}")
+        if sorted(x for x in m_labels if x) != sorted(labels):
+            tr_reasons.append("移动页来源标签与输入不一致")
+    # 证据编号与研究材料入口
+    in_blocks = data.get("blocks") if isinstance(data.get("blocks"), list) else []
+    in_ids = []
+    for b in in_blocks:
+        texts = []
+        if isinstance(b, dict):
+            texts.append(str(b.get("h2") or ""))
+            if isinstance(b.get("cards"), list):
+                for c in b["cards"]:
+                    if isinstance(c, dict):
+                        texts += [str(c.get(k) or "") for k in ("concl", "bull", "bear", "risk", "pos", "cons", "fals", "act")]
+            if isinstance(b.get("paras"), list):
+                texts += [str(p) for p in b["paras"]]
+        for tx in texts:
+            for m in re.finditer(r"\[((?:dp|nw|ch)-\d{3})\]", tx):
+                if m.group(1) not in in_ids:
+                    in_ids.append(m.group(1))
+    m_ids = mobile_metrics.get("traceEids") or []
+    if not in_blocks:
+        tr_reasons.append("输入未提供已有研究材料（不可核验），不得记为一致")
+    else:
+        if sorted(m_ids) != sorted(in_ids):
+            tr_reasons.append(f"移动页证据编号与输入研究材料不一致：{m_ids} vs {in_ids}")
+        mats = " ".join(mobile_metrics.get("traceMaterials") or [])
+        for b in in_blocks:
+            h2 = str((b or {}).get("h2") or "").strip()
+            if h2 and h2 not in mats:
+                tr_reasons.append(f"移动页缺少研究材料入口：{h2}")
+    rows["来源与证据追溯"] = {
+        "input": f"{len(urls)} 条来源 / {len(in_ids)} 个证据编号 / {len(in_blocks)} 个研究材料板块",
+        "legacy_visible": legacy_status,
+        "mobile_visible": f"来源 {len(msrc)} 条、证据编号 {len(m_ids)} 个、研究材料入口 {len(mobile_metrics.get('traceMaterials') or [])} 个；异常提示 {len(mobile_metrics.get('traceProblems') or [])} 条",
+        "ok": not tr_reasons, "reasons": tr_reasons,
     }
     passed = all(r["ok"] for r in rows.values())
     return {
         "rows": rows, "passed": passed,
         "mobile_triggers_visible": mobile_visible_all,
         "unintegrated": [
-            "移动阅读页尚未映射旧报告的 4 条来源链接/完整研究资料/证据编号（只读适配已列入 missing_fields）",
-        ] + ([] if mobile_visible_all else ["盘后移动页未展示 triggers 条件表（payload.v211.triggers 已映射，页面只展示重点持仓五要素与归因）；旧报告可见条件，移动页该项无法对照"]),
+            "证据编号到原始证据文件的逐条核验未接入（2.11 输入仅含证据编号与来源清单，无证据文件路径/编号-来源对应关系）",
+            "旧版不读取 brief 结构化来源/精确时点/枚举字段（仅有旧 blocks 文本与来源折叠区）",
+        ] + ([] if mobile_visible_all else ["移动页未展示全部 triggers 条件表；旧报告可见条件，移动页该项无法对照"]),
     }
 
 
@@ -478,6 +548,38 @@ def run_formal_replay():
                     "legacy_html_path": str(FORMAL_OUT / f"{s}-legacy-signed.html"),
                     "prefix": f"{s}-formal", "data_path": str(iso.work / f"fictional-{s}.json")
                 })
+        # 追溯变体：缺失来源 / 缺失研究材料 / 异常链接（simulated-local 声明仅用于 UI 追溯验证）
+        vdir = FORMAL_OUT / "trace-variants"
+        vdir.mkdir(parents=True, exist_ok=True)
+        base_noon = json.loads((iso.work / "fictional-noon.json").read_text(encoding="utf-8"))
+        base_pre = json.loads((iso.work / "fictional-pre.json").read_text(encoding="utf-8"))
+        base_post = json.loads((iso.work / "fictional-post.json").read_text(encoding="utf-8"))
+
+        def write_variant(name, session, data, mutate):
+            d = copy.deepcopy(data)
+            mutate(d)
+            d.setdefault("meta", {})["generated_at"] = gen_at(DATE, session)
+            d["fixture"] = {"demo": True, "verification": {"mode": "simulated-local",
+                                                            "evidence_gate": "passed", "report_gate": "passed"}}
+            fp = vdir / f"{name}.json"
+            fp.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+            manifest.setdefault("variants", []).append({
+                "name": name, "session": session, "input_path": str(fp), "prefix": "trace-" + name})
+
+        write_variant("missing_sources", "noon", base_noon, lambda d: d.pop("sources", None))
+        write_variant("missing_research", "pre", base_pre, lambda d: d.__setitem__("blocks", []))
+        unsafe_sources = [
+            {"label": "异常-脚本", "url": "javascript:alert(1)"},
+            {"label": "异常-本地路径", "url": "file:///C:/Users/demo/secret.txt"},
+            {"label": "异常-回环", "url": "http://127.0.0.1:8080/private?token=abc"},
+            {"label": "异常-账号", "url": "https://user:pass@example.com/a/100001"},
+            {"label": "异常-私有参数", "url": "https://example.com/a/100001?access_token=xyz"},
+            {"label": "异常-非标端口", "url": "https://example.com:8443/a/100001"},
+            {"label": "异常-相对路径", "url": "/local/report.html"},
+            {"label": "有效来源", "url": "https://fictional-exchange.example.com/quote/100001"},
+        ]
+        write_variant("abnormal_links", "post", base_post, lambda d: d.__setitem__("sources", unsafe_sources))
+
         manifest_path = FORMAL_OUT / "ui-manifest.json"
         manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         # 无头 Chrome 实测截图与真实 DOM 可见文本
@@ -492,6 +594,48 @@ def run_formal_replay():
                                          "passed": r.returncode == 0 and bool(ui_checks) and all(ui_checks.values())}
         all_ok = all_ok and report["checks"]["mobile_ui"]["passed"]
 
+        # 追溯变体断言（缺失明确标不可核验；异常链接不生成可点击链接、不泄漏原始路径/私有参数）
+        vres = {}
+        vmap = {v.get("name"): v for v in (ui.get("variants") or [])}
+        forbidden = ["C:/Users", "127.0.0.1", "localhost", "token=", "access_token",
+                     "javascript:", "file://", ":8443", "user:pass", "/local/report.html"]
+        vm = (vmap.get("missing_sources") or {}).get("mobile390") or {}
+        vres["missing_sources"] = {
+            "trace_sources": len(vm.get("traceSources") or []),
+            "problems": vm.get("traceProblems"),
+            "passed": bool(vm.get("traceCard")) and len(vm.get("traceSources") or []) == 0
+                      and any("未提供来源清单（不可核验）" in x for x in (vm.get("traceProblems") or []))
+                      and len(vm.get("traceHrefs") or []) == 0,
+        }
+        vm2 = (vmap.get("missing_research") or {}).get("mobile390") or {}
+        vres["missing_research"] = {
+            "trace_eids": len(vm2.get("traceEids") or []),
+            "trace_materials": len(vm2.get("traceMaterials") or []),
+            "problems": vm2.get("traceProblems"),
+            "passed": bool(vm2.get("traceCard")) and len(vm2.get("traceEids") or []) == 0
+                      and len(vm2.get("traceMaterials") or []) == 0
+                      and any("未提供证据编号（不可核验）" in x for x in (vm2.get("traceProblems") or []))
+                      and any("未提供已有研究材料（不可核验）" in x for x in (vm2.get("traceProblems") or [])),
+        }
+        vm3 = (vmap.get("abnormal_links") or {}).get("mobile390") or {}
+        src3 = vm3.get("traceSources") or []
+        hrefs3 = vm3.get("traceHrefs") or []
+        text3 = vm3.get("traceText") or ""
+        leaked = [t for t in forbidden if t in text3 or any(t in h for h in hrefs3)]
+        vres["abnormal_links"] = {
+            "kept_sources": src3,
+            "problem_count": len(vm3.get("traceProblems") or []),
+            "leaked": leaked,
+            "unsafe_hrefs": [h for h in hrefs3 if not re.match(r"^https?://", h or "", re.I)],
+            "passed": len(src3) == 1 and src3[0].get("label") == "有效来源"
+                      and src3[0].get("href") == "https://fictional-exchange.example.com/quote/100001"
+                      and len(vm3.get("traceProblems") or []) == 7 and not leaked
+                      and not [h for h in hrefs3 if not re.match(r"^https?://", h or "", re.I)],
+        }
+        trace_passed = all(v["passed"] for v in vres.values()) and len(vmap) == 3
+        report["checks"]["trace_variants"] = {"results": vres, "passed": trace_passed}
+        all_ok = all_ok and trace_passed
+
         # 逐时段比较旧报告与移动页真实可见值
         unintegrated = set()
         for e in ui.get("entries") or []:
@@ -500,7 +644,7 @@ def run_formal_replay():
             legacy_html = (FORMAL_OUT / f"{s}-legacy-signed.html").read_text(encoding="utf-8")
             data_for_cmp = copy.deepcopy(data)
             data_for_cmp["_legacy_html"] = legacy_html
-            cmp = compare_visible(s, data_for_cmp, e["legacyText"], e["mobile390"]["bodyText"], e["mobile390"])
+            cmp = compare_visible(s, data_for_cmp, e["legacyText"], e["mobile390"]["bodyText"], e["mobile390"], date=DATE)
             cmp["screenshots"] = e["screenshots"]
             cmp["mobile_id"] = e["mobile390"].get("reportId")
             cmp["mobile_pill"] = e["mobile390"].get("pill")
@@ -614,6 +758,8 @@ def run_formal_replay():
             lines.append(f"  - 未接入：{u}")
     lines.append("\n## 失败回退")
     lines.append(f"- {json.dumps(report['checks'].get('failure_fallback', {}), ensure_ascii=False)[:1200]}")
+    lines.append("\n## 追溯变体（缺失/异常链接）")
+    lines.append(f"- {json.dumps(report.get('checks', {}).get('trace_variants', {}), ensure_ascii=False)[:900]}")
     lines.append("\n## 未接入 / 未验证")
     for u in report.get("unintegrated", []):
         lines.append(f"- {u}")
