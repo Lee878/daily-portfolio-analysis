@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>演示 · 分时段持仓看板（虚构数据）</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot" aria-hidden="true">演</span>
+      <b>持仓看板</b>
+      <span class="demo-pill" title="全部公司、行情、盈亏均为虚构演示数据">演示·虚构</span>
+    </div>
+    <button type="button" class="tool" id="theme-toggle" aria-label="切换深浅主题" aria-pressed="false">深色</button>
+    <button type="button" class="tool" id="history-toggle" aria-expanded="false" aria-controls="history">历史</button>
+    <button type="button" class="tool primary" id="refresh-btn">刷新</button>
+  </header>
+
+  <div id="notice" role="status" aria-live="polite"></div>
+  <nav class="tabs" id="tabs" role="tablist" aria-label="报告时段"></nav>
+
+  <div id="history" class="history-panel" hidden></div>
+  <main id="app" aria-live="polite"></main>
+
+  <details class="demo-tools" id="demo-tools">
+    <summary>演示工具 · 场景测试与说明</summary>
+    <div class="dt-body">
+      <p class="demo-disclaimer">
+        本页为本地离线演示原型：所有公司（星海铜业、云杉精密等）、代码（DEMO01…）、价格、盈亏、累计/当日/半日口径、条件与成交状态均为<strong>完全虚构的演示数据</strong>，与任何真实持仓、行情、券商记录无关；不接入网络，不触发分析或交易，不读取生产目录。
+      </p>
+      <div class="scenario-btns" id="scenario-btns">
+        <button type="button" data-scenario="normal" aria-pressed="true">正常</button>
+        <button type="button" data-scenario="empty" aria-pressed="false">无数据</button>
+        <button type="button" data-scenario="stale" aria-pressed="false">数据过期</button>
+        <button type="button" data-scenario="failed" aria-pressed="false">生成失败</button>
+        <button type="button" data-scenario="failed_empty" aria-pressed="false">失败且无有效记录</button>
+        <button type="button" data-scenario="old_rerun" aria-pressed="false">旧版重跑</button>
+        <button type="button" data-scenario="new_arrival" aria-pressed="false">新报告到达</button>
+      </div>
+      <p class="scenario-note">“刷新”只重新读取已生成结果，不重新分析、不请求实时行情；旧任务重跑与旧生成版本不会覆盖更新的报告；生成失败保留上次有效报告并显示原因，无有效记录时显示空态。场景切换只修改当前页面内存，刷新页面即恢复。工程信息：原型 v2.11.7-demo · 纯静态离线 · 单文件版见 demo-single.html。</p>
+    </div>
+  </details>
+
+  <footer class="foot">
+    原型：prototype/mobile-dashboard/index.html · 全部数据为虚构演示，与生产隔离；不构成投资建议。
+  </footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

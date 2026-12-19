@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+/* 2.11 只读适配器回归测试（纯 Node，无依赖，仅使用虚构夹具）。 */
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const Core = require(path.join(__dirname, 'core.js'));
+const Adapter = require(path.join(__dirname, 'v211-adapter.js'));
+const FIX = path.join(__dirname, 'fixtures', 'v211');
+const load = (name) => JSON.parse(fs.readFileSync(path.join(FIX, name + '.json'), 'utf8'));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+let passed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log('  ok  ' + name); }
+  catch (e) { console.error('FAIL  ' + name + '\n      ' + (e && e.message)); process.exitCode = 1; }
+}
+
+test('三份虚构 2.11 输入均可只读映射并通过看板核心校验', () => {
+  for (const [name, session, amount, pct] of [['pre', 'pre', -4100, -0.8], ['noon', 'noon', -980, -0.19], ['post', 'post', -4150, -0.81]]) {
+    const input = load(name);
+    const res = Adapter.mapV211(input);
+    assert.strictEqual(res.ok, true, name + ': ' + res.problems.join('；'));
+    const r = res.report;
+    assert.strictEqual(r.session, session);
+    assert.strictEqual(r.demo, true);
+    assert.strictEqual(r.gate, 'passed');
+    assert.strictEqual(r.date, '2026-12-18');
+    assert.strictEqual(r.report_time, input.brief.report_time);
+    assert.strictEqual(r.generated_at, input.meta.generated_at);
+    assert.strictEqual(r.payload.amount, amount);
+    assert.ok(Math.abs(r.payload.pct - pct) < 1e-9);
+    assert.strictEqual(r.payload.items.reduce((a, x) => a + x.value, 0), amount);
+    assert.ok(r.payload.adapter === true, '须标记为适配器输出');
+    assert.strictEqual(r.source.simulated_gates, true);
+    assert.strictEqual(r.source.production_signature, false);
+    assert.ok(r.source.not_verified.some((x) => x.includes('生产报告门')));
+    assert.ok(r.source.verified_scope.length >= 3);
+    assert.strictEqual(Core.validateReport(r).ok, true);
+    assert.strictEqual(Core.selectLatestPassing([r]).id, r.id);
+  }
+});
+
+test('缺失字段逐时段明确列出，不补造缺失内容', () => {
+  const pre = Adapter.mapV211(load('pre'));
+  assert.ok(pre.missing_fields.some((x) => x.includes('overnight')));
+  assert.ok(pre.missing_fields.some((x) => x.includes('verify')));
+  const noon = Adapter.mapV211(load('noon'));
+  assert.ok(noon.missing_fields.some((x) => x.includes('prev/openHigh')));
+  const post = Adapter.mapV211(load('post'));
+  assert.ok(post.missing_fields.some((x) => x.includes('dayChange')));
+  for (const r of [pre, noon, post]) {
+    assert.ok(r.missing_fields.some((x) => x.includes('article')));
+    assert.ok(r.missing_fields.some((x) => x.includes('blocks')));
+    assert.ok(r.report.source.missing_fields.length === r.missing_fields.length);
+  }
+});
+
+test('适配器只读，不修改输入对象', () => {
+  const input = load('post');
+  const before = JSON.stringify(input);
+  const res = Adapter.mapV211(input);
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(JSON.stringify(input), before);
+  res.report.payload.v211.changes.push('mutated');
+  assert.strictEqual(JSON.stringify(input), before, '输出与输入不得共享可变引用');
+});
+
+test('缺金额/比例/成本/分项均拒绝，不默认为零', () => {
+  const cases = [
+    [(i) => { delete i.brief.pnl.amount; }, 'amount'],
+    [(i) => { i.brief.pnl.amount = ''; }, 'amount'],
+    [(i) => { i.brief.pnl.amount = 'abc'; }, 'amount'],
+    [(i) => { i.brief.pnl.pct = null; }, 'pct'],
+    [(i) => { delete i.brief.pnl.cost_basis; }, 'cost_basis'],
+    [(i) => { i.brief.pnl.items = []; }, 'items'],
+    [(i) => { i.brief.pnl.items[0].value = null; }, 'items']
+  ];
+  for (const [mut, kw] of cases) {
+    const input = load('post');
+    mut(input);
+    const res = Adapter.mapV211(input);
+    assert.strictEqual(res.ok, false, kw + ' 缺失应失败');
+    assert.strictEqual(res.report, null, '失败时不得输出半成品报告');
+    assert.ok(res.problems.some((x) => x.includes(kw)), kw + ' 原因应含字段名：' + res.problems.join('；'));
+  }
+  // 金额与分项合计不一致由核心校验拦截
+  const mismatch = load('post');
+  mismatch.brief.pnl.amount = '-9999';
+  const r2 = Adapter.mapV211(mismatch);
+  assert.strictEqual(r2.ok, false);
+  assert.ok(r2.problems.some((x) => x.includes('分项') || x.includes('比例')), r2.problems.join('；'));
+});
+
+test('缺失/非法时间字段拒绝，不默认生成时间、行情时刻或补时区', () => {
+  const noGen = load('post'); delete noGen.meta.generated_at;
+  let res = Adapter.mapV211(noGen);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('generated_at')), res.problems.join('；'));
+
+  const noAsOfTime = load('post'); delete noAsOfTime.brief.freshness[1].as_of_time;
+  res = Adapter.mapV211(noAsOfTime);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('as_of_time')), res.problems.join('；'));
+
+  const badMarket = load('post'); badMarket.brief.freshness[1].date = '2026-02-30';
+  res = Adapter.mapV211(badMarket);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('行情条目')), res.problems.join('；'));
+
+  const badTime = load('post'); badTime.brief.report_time = '2026-12-18 25:70';
+  res = Adapter.mapV211(badTime);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('report_time')), res.problems.join('；'));
+
+  // 行情晚于报告时点由核心边界拦截
+  const future = load('post');
+  future.brief.freshness[1].date = '2026-12-18';
+  future.brief.freshness[1].as_of_time = '18:05:59';
+  res = Adapter.mapV211(future);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('未来行情') || x.includes('晚于报告时点')), res.problems.join('；'));
+
+  // 生成早于报告时点由核心拦截
+  const early = load('post'); early.meta.generated_at = '2026-12-18 18:04:59';
+  res = Adapter.mapV211(early);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('生成时间早于报告时点')), res.problems.join('；'));
+});
+
+test('模拟双门禁未通过或非虚构输入一律拒绝，不伪造通过', () => {
+  const failReport = load('post'); failReport.fixture.verification.report_gate = 'failed';
+  let res = Adapter.mapV211(failReport);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('模拟双门禁未全部通过')), res.problems.join('；'));
+
+  const failEvidence = load('post'); failEvidence.fixture.verification.evidence_gate = 'failed';
+  assert.strictEqual(Adapter.mapV211(failEvidence).ok, false);
+
+  const notDemo = load('post'); notDemo.fixture.demo = false;
+  res = Adapter.mapV211(notDemo);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('虚构演示夹具')));
+
+  const realMode = load('post'); realMode.fixture.verification.mode = 'production';
+  res = Adapter.mapV211(realMode);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('simulated-local')));
+
+  const wrongSchema = load('post'); wrongSchema.schema = '2.10';
+  res = Adapter.mapV211(wrongSchema);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('2.11')));
+});
+
+test('五要素、触发枚举、时间字段与缺失当前价校验', () => {
+  const noWhy = load('post'); delete noWhy.brief.focus[0].why;
+  let res = Adapter.mapV211(noWhy);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('why')), res.problems.join('；'));
+
+  const badStatus = load('post'); badStatus.brief.triggers[0].status = '已成交';
+  res = Adapter.mapV211(badStatus);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('status')), res.problems.join('；'));
+
+  const noTarget = load('post'); delete noTarget.brief.triggers[0].target;
+  res = Adapter.mapV211(noTarget);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('target')), res.problems.join('；'));
+
+  const badCurrent = load('post'); badCurrent.brief.triggers[0].current = '18.95';
+  res = Adapter.mapV211(badCurrent);
+  assert.strictEqual(res.ok, false);
+  assert.ok(res.problems.some((x) => x.includes('current')), res.problems.join('；'));
+
+  // current 缺失/为 null：保留 null，不改成 0
+  const pre = Adapter.mapV211(load('pre'));
+  assert.strictEqual(pre.ok, true);
+  assert.strictEqual(pre.report.payload.v211.triggers[0].current, null);
+  assert.ok(pre.warnings.some((x) => x.includes('current') && x.includes('不按 0')));
+
+  // 缺 focus / changes / triggers：不拒绝，但列入缺失清单，不编造
+  const sparse = load('noon');
+  delete sparse.brief.focus; delete sparse.brief.changes; delete sparse.brief.triggers;
+  res = Adapter.mapV211(sparse);
+  assert.strictEqual(res.ok, true, res.problems.join('；'));
+  assert.ok(res.missing_fields.some((x) => x.includes('brief.focus')));
+  assert.ok(res.missing_fields.some((x) => x.includes('brief.changes')));
+  assert.ok(res.missing_fields.some((x) => x.includes('brief.triggers')));
+  assert.strictEqual(res.report.payload.v211.focus.length, 0);
+});
+
+test('正确日期配旧行情通过适配并触发过期与持仓非实时标记', () => {
+  const old = load('post');
+  old.brief.freshness[1].date = '2026-11-29';
+  old.brief.freshness[1].as_of_time = '15:00';
+  const res = Adapter.mapV211(old);
+  assert.strictEqual(res.ok, true, res.problems.join('；'));
+  assert.strictEqual(res.report.market_as_of, '2026-11-29 15:00');
+  const st = Core.staleness(res.report);
+  assert.strictEqual(st.stale, true);
+  assert.ok(st.reasons.some((x) => x.includes('早 19 天')), JSON.stringify(st.reasons));
+  assert.strictEqual(st.holdings_stale, true);
+  assert.ok(st.holdings_reason.includes('非实时'));
+});
+
+console.log('\n' + passed + ' 项适配器回归测试通过');

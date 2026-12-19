@@ -1,0 +1,186 @@
+{
+  "schema": "2.11",
+  "fixture": {
+    "demo": true,
+    "note": "纯虚构 2.11 结构化输入（盘后），用于本地只读适配联调；非生产数据、非真实持仓。",
+    "verification": {
+      "mode": "simulated-local",
+      "evidence_gate": "passed",
+      "report_gate": "passed",
+      "note": "夹具声明的模拟双门禁状态，仅用于本地看板入口联调；不代表生产门禁运行或签名。"
+    }
+  },
+  "meta": {
+    "h1": "盘后持仓报告 · 2026-12-18 周五（虚构样例）",
+    "coverage": "80",
+    "coverage_note": "虚构覆盖率样例，仅用于本地联调",
+    "generated_at": "2026-12-18 18:06:12"
+  },
+  "brief": {
+    "headline": "累计浮亏 4,150 元：星海铜业 −3,200、北辰光能 −2,100",
+    "session_label": "盘后",
+    "report_time": "2026-12-18 18:05",
+    "pnl": {
+      "label": "组合累计浮动盈亏（估算，相对成本）",
+      "amount": "-4,150",
+      "pct": "-0.81%",
+      "cost_basis": 512400,
+      "currency": "CNY",
+      "scope": "虚构演示组合全部 6 只（虚构档案，收盘估算）",
+      "estimated": true,
+      "basis": "按虚构档案数量与收盘价估算；HKD/CNY 0.92、USD/CNY 7.10；未计费用",
+      "items": [
+        { "label": "星海铜业", "value": -3200 },
+        { "label": "云杉精密", "value": 1450 },
+        { "label": "北辰光能", "value": -2100 },
+        { "label": "白鹭软件", "value": 860 },
+        { "label": "极光生物", "value": -1780 },
+        { "label": "远帆物流", "value": 620 }
+      ]
+    },
+    "attention": [
+      { "level": "high", "label": "累计口径", "text": "4,150 元是相对成本的累计估算浮亏，不是当日亏损；2.11 输入未提供当日变动分项。" },
+      { "level": "med", "label": "成交待确认", "text": "星海铜业虚构收盘价高于 18.80 元条件价，仅表示价格条件满足；无委托或成交回传。" }
+    ],
+    "max_risk": {
+      "title": "负贡献集中 + 档案非实时",
+      "text": "星海铜业与北辰光能合计占主要负贡献；虚构持仓档案日期 2026-11-30，仍为非实时。"
+    },
+    "freshness": [
+      { "label": "持仓档案", "value": "2026-11-30", "kind": "holdings", "date": "2026-11-30", "stale": true, "note": "虚构档案，非实时" },
+      { "label": "A/港股/美股行情", "value": "2026-12-18 收盘", "kind": "market", "date": "2026-12-18", "as_of_time": "15:00", "stale": false }
+    ],
+    "trade_mode": "no_fill",
+    "manual_feedback": [],
+    "trade_note": "虚构演示：无成交回传；价格满足条件不代表已委托或已成交，待本人手动确认。",
+    "changes": [
+      "虚构收盘星海铜业站上 18.80 元条件价，触发状态由午间未满足变为已满足",
+      "虚构云杉精密回落，正贡献小幅收窄"
+    ],
+    "focus": [
+      {
+        "name": "星海铜业",
+        "code": "DEMO01",
+        "chg": "+1.66%（虚构收盘）",
+        "act_tag": "确认",
+        "change": "虚构收盘价 18.95 元站上 18.80 元条件价",
+        "why": "最大单一负贡献来源，条件满足后仍需本人手动确认是否操作",
+        "basis": "虚构收盘行情 18.95 元与 18.80 元条件价比较；无成交回传",
+        "condition": "仅记录条件满足，不自动下单；委托与成交状态待本人核对券商 App",
+        "reassess": "若站稳 20.00 元且虚构库存继续下降，重新评估减仓计划是否偏早"
+      },
+      {
+        "name": "云杉精密",
+        "code": "DEMO02",
+        "chg": "-0.5%（虚构收盘）",
+        "act_tag": "观察",
+        "change": "虚构收盘回落，正贡献收窄",
+        "why": "正贡献缓冲项，回吐会影响组合累计浮亏",
+        "basis": "虚构收盘估算贡献 +1,450 元",
+        "condition": "44.00 元条件线保持未满足，不追价",
+        "reassess": "若跌回 40.00 元下方，重估正贡献可持续性"
+      },
+      {
+        "name": "北辰光能",
+        "code": "DEMO03",
+        "chg": "-2.1%（虚构收盘）",
+        "act_tag": "防守",
+        "change": "虚构收盘走弱，负贡献扩大至 −2,100 元",
+        "why": "第二大负贡献来源，观察线 6.50 元仍未跌破",
+        "basis": "虚构收盘行情与档案估算",
+        "condition": "6.50 元下方才进入观察止损条件，当前未满足",
+        "reassess": "若跌破 6.50 元，按纪律核对止损方案，仍由本人决定"
+      }
+    ],
+    "triggers": [
+      {
+        "name": "星海铜业 18.80 上方条件减仓",
+        "ticker": "DEMO01",
+        "status": "met",
+        "current": 18.95,
+        "target": 18.8,
+        "direction": "above",
+        "session_touched": true,
+        "order_status": "conditional_plan",
+        "fill_status": "no_record",
+        "effective_from": "2026-12-18 09:30",
+        "data_as_of": "2026-12-18 15:00"
+      },
+      {
+        "name": "北辰光能 6.50 下方观察止损",
+        "ticker": "DEMO03",
+        "status": "not_met",
+        "current": 6.82,
+        "target": 6.5,
+        "direction": "below",
+        "session_touched": false,
+        "order_status": "conditional_plan",
+        "fill_status": "no_record",
+        "effective_from": "2026-12-18 09:30",
+        "data_as_of": "2026-12-18 15:00"
+      },
+      {
+        "name": "云杉精密 44.00 上方条件减仓",
+        "ticker": "DEMO02",
+        "status": "not_met",
+        "current": 42.1,
+        "target": 44.0,
+        "direction": "above",
+        "session_touched": false,
+        "order_status": "conditional_plan",
+        "fill_status": "no_record",
+        "effective_from": "2026-12-18 09:30",
+        "data_as_of": "2026-12-18 15:00"
+      }
+    ],
+    "next_watch": [
+      "下一交易日 09:30：核对星海铜业条件满足后的本人手动确认与券商回传",
+      "21:30 美股开盘：观察极光生物与远帆物流虚构价格路径",
+      "核对虚构持仓档案日期是否更新"
+    ]
+  },
+  "charts": [
+    {
+      "type": "pnl_contrib",
+      "title": "持仓盈亏贡献（虚构）",
+      "currency": "CNY",
+      "unit": "元",
+      "estimated": true,
+      "note": "虚构收盘估算，未计费用",
+      "items": [
+        { "label": "星海铜业", "value": -3200 },
+        { "label": "云杉精密", "value": 1450 },
+        { "label": "北辰光能", "value": -2100 },
+        { "label": "白鹭软件", "value": 860 },
+        { "label": "极光生物", "value": -1780 },
+        { "label": "远帆物流", "value": 620 }
+      ]
+    },
+    {
+      "type": "allocation",
+      "title": "持仓市值分布（虚构）",
+      "currency": "CNY",
+      "estimated": true,
+      "note": "虚构示例，不含现金",
+      "items": [
+        { "label": "A股", "value": 185000 },
+        { "label": "港股", "value": 132400 },
+        { "label": "美股", "value": 195000 }
+      ]
+    },
+    {
+      "type": "concentration",
+      "title": "仓位集中度（虚构）",
+      "unit": "%",
+      "note": "虚构示例",
+      "items": [
+        { "label": "星海铜业", "value": 35.2 },
+        { "label": "云杉精密", "value": 20.0 },
+        { "label": "北辰光能", "value": 18.0 },
+        { "label": "白鹭软件", "value": 12.0 },
+        { "label": "其他", "value": 14.8 }
+      ]
+    }
+  ],
+  "blocks": []
+}

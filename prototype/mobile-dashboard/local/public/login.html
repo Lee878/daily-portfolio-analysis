@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>本地联调登录 · 移动看板（虚构数据）</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/viewer.css">
+</head>
+<body>
+  <main class="wrap login-wrap">
+    <section class="hero-card login-card">
+      <div class="hero-topline">
+        <div class="hero-label">本地联调 · 移动看板 <span class="badge">虚构数据</span></div>
+      </div>
+      <h1 class="login-title">仅本人可读</h1>
+      <p class="small muted">本机回环地址（127.0.0.1）本地测试入口；所有报告均为虚构联调样例，不含真实持仓与生产报告。登录失败、游客、他人、过期或退出后均不可读取正文、历史与数据接口。</p>
+      <form id="login-form" autocomplete="off">
+        <label for="username">本地测试身份</label>
+        <input id="username" name="username" type="text" required autocapitalize="none" spellcheck="false">
+        <label for="password">本地测试密码</label>
+        <input id="password" name="password" type="password" required>
+        <button type="submit" class="tool primary login-btn" id="login-btn">登录</button>
+      </form>
+      <div id="login-msg" class="notice error" hidden></div>
+    </section>
+  </main>
+  <script src="/static/login.js"></script>
+</body>
+</html>

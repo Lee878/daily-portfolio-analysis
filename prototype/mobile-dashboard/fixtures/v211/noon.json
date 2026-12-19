@@ -1,0 +1,150 @@
+{
+  "schema": "2.11",
+  "fixture": {
+    "demo": true,
+    "note": "纯虚构 2.11 结构化输入（午间），用于本地只读适配联调；非生产数据、非真实持仓。",
+    "verification": {
+      "mode": "simulated-local",
+      "evidence_gate": "passed",
+      "report_gate": "passed",
+      "note": "夹具声明的模拟双门禁状态，仅用于本地看板入口联调；不代表生产门禁运行或签名。"
+    }
+  },
+  "meta": {
+    "h1": "午间持仓报告 · 2026-12-18 周五（虚构样例）",
+    "coverage": "78",
+    "coverage_note": "虚构覆盖率样例，仅用于本地联调",
+    "generated_at": "2026-12-18 12:06:08"
+  },
+  "brief": {
+    "headline": "半日变动 −980 元：星海铜业、北辰光能拖累，星海曾触及 18.80 元",
+    "session_label": "午间",
+    "report_time": "2026-12-18 12:05",
+    "pnl": {
+      "label": "半日变动（估算，相对昨收）",
+      "amount": "-980",
+      "pct": "-0.19%",
+      "cost_basis": 512400,
+      "currency": "CNY",
+      "scope": "虚构演示组合全部 6 只（半日估算，虚构档案）",
+      "estimated": true,
+      "basis": "按虚构半日行情相对昨收估算；HKD/CNY 0.92、USD/CNY 7.10；未计费用",
+      "items": [
+        { "label": "星海铜业", "value": -620 },
+        { "label": "云杉精密", "value": 240 },
+        { "label": "北辰光能", "value": -410 },
+        { "label": "白鹭软件", "value": 150 },
+        { "label": "极光生物", "value": -280 },
+        { "label": "远帆物流", "value": -60 }
+      ]
+    },
+    "attention": [
+      { "level": "high", "label": "关键价位", "text": "星海铜业上午曾触及 18.80 元条件价后回落；触及不等于成交，委托与成交均待本人确认。" },
+      { "level": "med", "label": "状态区分", "text": "极光生物缺当前有效价格，状态标为未知，不按 0 处理。" }
+    ],
+    "max_risk": {
+      "title": "触及不等于成交",
+      "text": "上午价格曾越过条件线，但无券商回传，不推断已委托或已成交；仍需本人核对券商 App。"
+    },
+    "freshness": [
+      { "label": "持仓档案", "value": "2026-11-30", "kind": "holdings", "date": "2026-11-30", "stale": true, "note": "虚构档案，非实时" },
+      { "label": "A/港股行情", "value": "2026-12-18 11:30", "kind": "market", "date": "2026-12-18", "as_of_time": "11:30", "stale": false }
+    ],
+    "trade_mode": "no_fill",
+    "manual_feedback": [],
+    "trade_note": "虚构演示：无成交回传；委托与成交状态均为待手动确认/未知，不构成成交结论。",
+    "changes": [
+      "虚构上午星海铜业最高 18.95 元曾越过 18.80 元条件价，午间回落至 18.40 元",
+      "虚构北辰光能半日走弱，拖累扩大"
+    ],
+    "focus": [
+      {
+        "name": "星海铜业",
+        "code": "DEMO01",
+        "chg": "+2.17%（虚构半日）",
+        "act_tag": "确认",
+        "change": "虚构上午最高 18.95 元曾越过 18.80 元条件价",
+        "why": "关键条件线首次在时段内被触及，需要区分触及、委托与成交",
+        "basis": "虚构午间快照：现价 18.40 元、上午高 18.95 元、参考价 18.80 元",
+        "condition": "下午重回 18.80 元上方仍待本人手动确认，不自动下单",
+        "reassess": "若收盘仍低于 18.80 元，条件线保持观察，次日再评估"
+      },
+      {
+        "name": "极光生物",
+        "code": "DEMO05",
+        "chg": null,
+        "act_tag": "未知",
+        "change": "虚构午间行情缺失，无法判断半日变动",
+        "why": "缺数据时不编造涨跌，也不按 0 处理",
+        "basis": "2.11 触发条目 current 为空，data_as_of 有记录但缺当前价",
+        "condition": "等待下一份通过校验且含有效价格的报告",
+        "reassess": "补齐价格后重新评估 26.00 元观察线"
+      }
+    ],
+    "triggers": [
+      {
+        "name": "星海铜业 18.80 上方条件减仓",
+        "ticker": "DEMO01",
+        "status": "not_met",
+        "current": 18.4,
+        "target": 18.8,
+        "direction": "above",
+        "session_touched": true,
+        "order_status": "conditional_plan",
+        "fill_status": "no_record",
+        "effective_from": "2026-12-18 09:30",
+        "data_as_of": "2026-12-18 11:30"
+      },
+      {
+        "name": "北辰光能 6.50 下方观察止损",
+        "ticker": "DEMO03",
+        "status": "not_met",
+        "current": 6.82,
+        "target": 6.5,
+        "direction": "below",
+        "session_touched": false,
+        "order_status": "conditional_plan",
+        "fill_status": "no_record",
+        "effective_from": "2026-12-18 09:30",
+        "data_as_of": "2026-12-18 11:30"
+      },
+      {
+        "name": "极光生物 26.00 下方观察止损",
+        "ticker": "DEMO05",
+        "status": "unknown",
+        "current": null,
+        "target": 26.0,
+        "direction": "below",
+        "session_touched": null,
+        "order_status": "unknown",
+        "fill_status": "unknown",
+        "effective_from": "2026-12-18 21:30",
+        "data_as_of": "2026-12-18 11:30"
+      }
+    ],
+    "next_watch": [
+      "13:00 后观察星海铜业能否重回 18.80 元上方",
+      "北辰光能 6.50 元观察线是否跌破",
+      "刷新只读取已生成报告，不触发重新分析或实时行情请求"
+    ]
+  },
+  "charts": [
+    {
+      "type": "pnl_contrib",
+      "title": "半日盈亏贡献（虚构）",
+      "currency": "CNY",
+      "unit": "元",
+      "estimated": true,
+      "note": "虚构半日估算，未计费用",
+      "items": [
+        { "label": "星海铜业", "value": -620 },
+        { "label": "云杉精密", "value": 240 },
+        { "label": "北辰光能", "value": -410 },
+        { "label": "白鹭软件", "value": 150 },
+        { "label": "极光生物", "value": -280 },
+        { "label": "远帆物流", "value": -60 }
+      ]
+    }
+  ],
+  "blocks": []
+}

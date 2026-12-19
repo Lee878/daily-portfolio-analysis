@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>本地联调 · 分时段移动看板（虚构数据）</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/viewer.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot">看</span>
+        <b>移动看板</b>
+        <span class="demo-pill">虚构 · 模拟门禁</span>
+      </div>
+      <button type="button" class="tool" id="refresh-btn">刷新</button>
+      <button type="button" class="tool" id="history-btn" aria-pressed="false">历史</button>
+      <button type="button" class="tool" id="logout-btn">退出</button>
+    </header>
+    <div id="notice"></div>
+    <main id="app" aria-live="polite">
+      <div class="empty-state"><b>正在读取…</b><p>只读请求已生成的本地报告，不触发重新分析或实时行情。</p></div>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/static/core.js"></script>
+  <script src="/static/viewer.js"></script>
+</body>
+</html>
