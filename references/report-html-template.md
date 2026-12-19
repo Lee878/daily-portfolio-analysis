@@ -1,4 +1,10 @@
-# 报告 HTML 视觉与布局规范 v2.7.0（Brief 版式）
+# 报告 HTML 视觉与布局规范
+
+> **v2.11 起默认版式改为渐进式三层结构 + 新视觉系统**，完整规范见
+> [report-v211.md](report-v211.md)（`assets/style-v211.css` + `render_report.py` 的 v211 分支）。
+> 本文件保留为 **v2.10 Brief 版式（`--layout legacy` 回滚时使用）** 的实现契约。
+
+# 旧版：v2.10 Brief 版式（回滚用）
 
 > 只在 Step 5 写报告时读本文件。**HTML 由 scripts/render_report.py 生成**，
 > agent 只填 data.json（见 assets/data-schema.md），不写标签、CSS、卡片函数。

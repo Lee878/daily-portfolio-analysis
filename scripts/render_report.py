@@ -35,6 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paths  # noqa: E402
+import v211_rules as v211  # noqa: E402
 
 ASSETS = paths.ASSETS
 
@@ -596,12 +597,23 @@ THEME_JS_TEMPLATE = (
     # 首帧：读存储。缺失 / 损坏 / 非法值 → 回落深色。
     "var v=null;try{v=localStorage.getItem(K);}catch(e){v=null;}"
     "ap(v==='light'?'light':'dark');"
+    # 证据编号开关（v2.11）：默认隐藏上标序号，点顶栏「证据」按钮才显示。
+    # 与主题共用同一段 IIFE，避免出现第二段 script（门禁/测试只认单段）。
+    "function eb(){var b=document.getElementById('ev-toggle');if(!b){return;}"
+    "function sy(v){if(v){R.setAttribute('data-ev-show','on');"
+    "b.setAttribute('aria-pressed','true');}"
+    "else{R.removeAttribute('data-ev-show');b.setAttribute('aria-pressed','false');}}"
+    "b.addEventListener('click',function(){"
+    "var on=R.getAttribute('data-ev-show')==='on';sy(!on);"
+    "try{localStorage.setItem('dpa-ev',on?'':'on');}catch(e){}});"
+    "var s=null;try{s=localStorage.getItem('dpa-ev');}catch(e){s=null;}"
+    "sy(s==='on');}"
     # DOM 就绪后绑按钮，并把图标/aria-pressed 同步到当前主题。
     "function bd(){var b=bt();"
     "if(b){b.addEventListener('click',function(){"
     "var c=R.getAttribute('data-theme')==='light'?'dark':'light';ap(c);"
     "try{localStorage.setItem(K,c);}catch(e){}});}"
-    "ap(R.getAttribute('data-theme')==='light'?'light':'dark');}"
+    "ap(R.getAttribute('data-theme')==='light'?'light':'dark');eb();}"
     "if(document.readyState==='loading'){"
     "document.addEventListener('DOMContentLoaded',bd);}else{bd();}"
     "}catch(e){}})();</script>"
@@ -815,6 +827,819 @@ def render(data, css):
     return "\n".join(parts)
 
 
+# ===========================================================================
+# v2.11 渲染器：渐进式信息架构（10 秒 / 1 分钟 / 按需展开）
+#   * 旧 render() 完全保留，layout=legacy 即回滚到 v2.10 版式
+#   * 卡片仍复用 CARD_FN/_card，保证报告门的卡片切分、多空分源、
+#     证据计数契约一条不变；完整研究资料折叠进第三层
+# ===========================================================================
+V211_CSS_PATH = ASSETS / "style-v211.css"
+
+# 默认展示正文字数目标（非空白字符，剔除折叠详情与页脚免责声明）——v2.11 产品规范
+WORD_BUDGET = {"pre": (600, 900), "noon": (200, 400), "post": (1200, 2000)}
+
+# 结论式标题 / 重点持仓 / 触发条件等短文本可含 <b>；证据 ID 只进第三层
+SEV_LABEL = {"high": ("需处理", "▲"), "med": ("关注", "●"), "info": ("提示", "○"),
+             "low": ("提示", "○")}
+
+
+def is_v211(data):
+    """按 data.json 的 schema 标记判断走哪套版式；旧数据默认 legacy。"""
+    if not isinstance(data, dict):
+        return False
+    if str(data.get("schema", "")).startswith("2.11"):
+        return True
+    return str((data.get("meta") or {}).get("schema_version", "")).startswith("2.11")
+
+
+def _num(v):
+    """把数值/带千分位字符串转 float；不可用返回 None。"""
+    if isinstance(v, (int, float)):
+        return float(v)
+    if not isinstance(v, str):
+        return None
+    m = re.search(r"[-+]?\d[\d,]*(?:\.\d+)?", v.replace("−", "-"))
+    if not m:
+        return None
+    try:
+        return float(m.group(0).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def _fmt_money(v, dec=None):
+    if v is None:
+        return ""
+    if dec is None:
+        dec = 0 if abs(v) >= 100 else (1 if abs(v) < 10 else 0)
+    return f"{v:,.{dec}f}"
+
+
+def _fmt_signed(v, dec=None):
+    if v is None:
+        return ""
+    if dec is None:
+        dec = 0 if abs(v) >= 10 else 1
+    s = f"{abs(v):,.{dec}f}"
+    return ("+" if v > 0 else ("-" if v < 0 else "")) + s
+
+
+def _truncate(s, n):
+    s = str(s or "")
+    return s if len(s) <= n else s[: max(1, n - 1)] + "…"
+
+
+def chart_pnl_contrib(ch):
+    """持仓盈亏贡献：以 0 为轴的发散条形图（红正绿负，同时带 +/− 符号）。"""
+    items = []
+    for it in ch.get("items", []):
+        v = _num(it.get("value"))
+        if v is not None:
+            items.append((str(it.get("label") or ""), v))
+    if not items:
+        return None
+    W, row, H = 360, 27, 16 + 27 * len(items) + 8
+    lx, rx = 108, 56
+    x0, x1 = lx, W - rx
+    bw = x1 - x0
+    maxabs = max(abs(v) for _, v in items) or 1.0
+    zero = x0 + bw / 2
+    out = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{_html.escape(str(ch.get("title") or "盈亏贡献"), quote=True)}">']
+    out.append(f'<line class="axis" x1="{zero:.1f}" y1="4" x2="{zero:.1f}" y2="{H - 4}"/>')
+    for i, (label, v) in enumerate(items):
+        y = 10 + i * row
+        half = abs(v) / maxabs * (bw / 2 - 2)
+        if v >= 0:
+            bx, cls = zero, "bar-pos"
+        else:
+            bx, cls = zero - half, "bar-neg"
+        out.append(f'<g data-chart="pnl_contrib" data-label="{_html.escape(label, quote=True)}" data-value="{v:.10g}">')
+        out.append(f'<text class="t-label" x="0" y="{y + 12}">{_html.escape(_truncate(label, 10))}</text>')
+        out.append(f'<rect class="{cls}" x="{bx:.1f}" y="{y + 2}" width="{max(half, 1.5):.1f}" height="13" rx="2"/>')
+        out.append(f'<text class="t-val" x="{W - 2}" y="{y + 13}" text-anchor="end">{_html.escape(_fmt_signed(v))}</text>')
+        out.append("</g>")
+    out.append("</svg>")
+    return "".join(out)
+
+
+def chart_allocation(ch):
+    """账户/市场资产分布：水平条形 + 金额与占比双标签（不只靠颜色）。"""
+    items = []
+    for it in ch.get("items", []):
+        v = _num(it.get("value"))
+        if v is not None and v >= 0:
+            items.append((str(it.get("label") or ""), v))
+    if not items or sum(v for _, v in items) <= 0:
+        return None
+    total = sum(v for _, v in items)
+    W, row, H = 360, 29, 8 + 29 * len(items)
+    lx, rx = 72, 104
+    x0, x1 = lx, W - rx
+    bw = x1 - x0
+    maxv = max(v for _, v in items) or 1.0
+    out = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{_html.escape(str(ch.get("title") or "资产分布"), quote=True)}">']
+    for i, (label, v) in enumerate(items):
+        y = 4 + i * row
+        w = max(v / maxv * bw, 1.5)
+        pct = v / total * 100 if total else 0
+        out.append(f'<g data-chart="allocation" data-label="{_html.escape(label, quote=True)}" data-value="{v:.10g}">')
+        out.append(f'<text class="t-label" x="0" y="{y + 13}">{_html.escape(_truncate(label, 6))}</text>')
+        out.append(f'<rect class="bar-track" x="{x0}" y="{y + 4}" width="{bw:.1f}" height="11" rx="3"/>')
+        out.append(f'<rect class="bar-neutral" x="{x0}" y="{y + 4}" width="{w:.1f}" height="11" rx="3"/>')
+        out.append(f'<text class="t-val" x="{W - 2}" y="{y + 13}" text-anchor="end">'
+                   f'{_html.escape(_fmt_money(v))} · {pct:.1f}%</text>')
+        out.append("</g>")
+    out.append("</svg>")
+    return "".join(out)
+
+
+def chart_concentration(ch):
+    """仓位集中度：按占比降序；'其他'不参与最大单一持仓评选，前 N 大按实际条目呈现。"""
+    items = []
+    for it in ch.get("items", []):
+        v = _num(it.get("value"))
+        if v is not None and v >= 0:
+            items.append((str(it.get("label") or ""), v))
+    if not items:
+        return None
+    items.sort(key=lambda x: -x[1])
+    named = [(label, v) for label, v in items if not v211.is_other_label(label)]
+    top_label = max(named, key=lambda x: x[1])[0] if named else None
+    W, row, H = 360, 27, 8 + 27 * len(items)
+    lx, rx = 108, 60
+    x0, x1 = lx, W - rx
+    bw = x1 - x0
+    maxv = max(v for _, v in items) or 1.0
+    scale = max(30.0, ((int(maxv) // 10) + 1) * 10.0)
+    out = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{_html.escape(str(ch.get("title") or "集中度"), quote=True)}">']
+    for i, (label, v) in enumerate(items):
+        y = 4 + i * row
+        w = max(min(v / scale, 1.0) * bw, 1.5)
+        other = v211.is_other_label(label)
+        is_top = (not other) and label == top_label
+        cls = "bar-hit" if is_top else "bar-neutral"
+        out.append(f'<g data-chart="concentration" data-label="{_html.escape(label, quote=True)}" '
+                   f'data-value="{v:.10g}" data-other="{"true" if other else "false"}">')
+        out.append(f'<text class="t-label" x="0" y="{y + 13}">{_html.escape(_truncate(label, 9))}</text>')
+        out.append(f'<rect class="bar-track" x="{x0}" y="{y + 4}" width="{bw:.1f}" height="11" rx="3"/>')
+        out.append(f'<rect class="{cls}" x="{x0}" y="{y + 4}" width="{w:.1f}" height="11" rx="3"/>')
+        tag = " 最大" if is_top else ""
+        out.append(f'<text class="t-val" x="{W - 2}" y="{y + 13}" text-anchor="end">{v:.1f}%{tag}</text>')
+        out.append("</g>")
+    out.append("</svg>")
+    return "".join(out)
+
+
+def _short_dt(s):
+    """2026-12-18 09:30 → 12-18 09:30（完整值保留在 data 属性与 facts 中）。"""
+    return v211.short_dt(s)
+
+
+def _trigger_bar_html(items, show_time=True, report_time=None):
+    """触发行：状态由明确枚举 + 报告时点门控驱动，禁止自然语言子串判断。
+
+    v2.11.2：可见文本统一由 v211.trigger_visible 产出（门禁据此逐字段核对）；
+    报告时点早于生效时间 → 未生效；已生效但数据截至早于生效时点 → 数据不足，
+    前收/旧行情仅作参考，不再判定已满足/未满足。
+    """
+    out = []
+    for raw in items:
+        if not isinstance(raw, dict):
+            continue
+        t = v211.normalize_trigger(raw, report_time=report_time)
+        vis = v211.trigger_visible(t, show_time=show_time)
+        status = t["status"]
+        scls = f"state-{status.replace('_', '-')}"
+        cur_txt = "—" if t["current"] is None else f"{t['current']:g}"
+        tgt_txt = "—" if t["target"] is None else f"{t['target']:g}"
+        met_attr = "unknown" if t["current_met"] is None else ("true" if t["current_met"] else "false")
+        touch_attr = "unknown" if t["session_touched"] is None else ("true" if t["session_touched"] else "false")
+        d_amt = f"{t['distance']:.10g}" if t["distance"] is not None else ""
+        d_pct = f"{t['distance_pct']:.10g}" if t["distance_pct"] is not None else ""
+        attrs = (
+            f'class="trigger-row" data-status="{status}" data-state-class="{scls}" '
+            f'data-time-state="{t["time_state"]}" '
+            f'data-current="{cur_txt}" data-target="{tgt_txt}" data-direction="{t["direction"] or ""}" '
+            f'data-current-met="{met_attr}" data-session-touched="{touch_attr}" '
+            f'data-order-status="{t["order_status"]}" data-fill-status="{t["fill_status"]}" '
+            f'data-effective-from="{_html.escape(t["effective_from"], quote=True)}" '
+            f'data-data-as-of="{_html.escape(t["data_as_of"], quote=True)}" '
+            f'data-distance="{d_amt}" data-distance-pct="{d_pct}"')
+        parts = [
+            f'<div {attrs}>',
+            f'<div class="trigger-top"><span class="trigger-name">{esc(vis["name"])}</span>'
+            f'<span class="state {scls}">{esc(vis["pill"])}</span></div>',
+            '<div class="trigger-facts">',
+        ]
+        for label, value in vis["fields"]:
+            parts.append(f'<span class="tf"><b>{esc(label)}</b>{esc(value)}</span>')
+        parts.append("</div>")
+        if vis["detail"]:
+            parts.append(f'<div class="trigger-detail">{esc(vis["detail"])}</div>')
+        parts.append("</div>")
+        out.append("".join(parts))
+    return "\n".join(out)
+
+
+CHART_RENDERERS = {
+    "pnl_contrib": chart_pnl_contrib,
+    "allocation": chart_allocation,
+    "concentration": chart_concentration,
+}
+
+
+def _chart_card(ch):
+    title = str(ch.get("title") or ch.get("type") or "图表")
+    typ = str(ch.get("type") or "")
+    parts = [f'<div class="chart{" wide" if ch.get("wide") else ""}">',
+             f"<h3>{esc(title)}</h3>"]
+    sub = []
+    if ch.get("currency"):
+        sub.append(f"币种 {esc(ch['currency'])}")
+    if ch.get("estimated"):
+        sub.append("估算")
+    if ch.get("note"):
+        sub.append(esc(ch["note"]))
+    if sub:
+        parts.append(f'<div class="chart-sub">{" · ".join(sub)}</div>')
+
+    if typ == "trigger_progress":
+        items = [i for i in ch.get("items", []) if isinstance(i, dict)]
+        if not items:
+            reason = ch.get("empty_reason") or "缺少触发条件数据"
+            parts.append(f'<div class="chart-empty">数据不足，未生成图表：{esc(reason)}</div>')
+        else:
+            parts.append('<div class="triggers" style="margin-top:8px">' + _trigger_bar_html(items, show_time=False) + "</div>")
+        parts.append("</div>")
+        return "".join(parts)
+
+    fn = CHART_RENDERERS.get(typ)
+    svg = fn(ch) if fn else None
+    if not svg:
+        reason = ch.get("empty_reason") or "缺少可用数值或数据点不足"
+        parts.append(f'<div class="chart-empty">数据不足，未生成图表：{esc(reason)}</div>')
+        parts.append("</div>")
+        return "".join(parts)
+    parts.append(svg)
+    if typ == "pnl_contrib":
+        parts.append('<div class="chart-legend"><span><i class="lg-pos"></i>正贡献（盈）</span>'
+                     '<span><i class="lg-neg"></i>负拖累（亏）</span></div>')
+    parts.append("</div>")
+    return "".join(parts)
+
+
+def _v211_sources_and_footer(data, cov, meta):
+    src = ['<details class="fold src"><summary>数据来源与口径'
+           f'<em>{len([s for s in data.get("sources", []) if s.get("url")])} 条</em>'
+           '</summary><div class="fb">']
+    src.append(f'<p class="cnote"><b>数据覆盖率 {cov}%</b> · 机械门禁计算：'
+               f'{esc(meta.get("coverage_note", ""))}</p>')
+    if data.get("sources_note"):
+        src.append(f"<p>{esc(data['sources_note'])}</p>")
+    for i, s in enumerate([x for x in data.get("sources", []) if x.get("url")], 1):
+        label = s.get("label") or s.get("url")
+        src.append(f'<p>{i}. <a href="{_html.escape(s["url"], quote=True)}" '
+                   f'target="_blank" rel="noopener">{esc(label)}</a></p>')
+    src.append("</div></details>")
+    src.append('<footer class="foot">'
+               + (ASSETS / "disclaimer.html").read_text(encoding="utf-8").strip()
+               + "</footer>")
+    return "".join(src)
+
+
+def _num_attr(v):
+    return "" if v is None else f"{v:.10g}"
+
+
+def _v211_pnl_card(brief):
+    pnl = brief.get("pnl")
+    if not isinstance(pnl, dict) or not pnl:
+        return ('<section class="pnl-card" aria-label="组合盈亏">'
+                '<div class="pnl-main"><div><div class="pnl-label">组合盈亏</div>'
+                '<div class="pnl-num" data-missing="true">数据不足</div></div></div>'
+                '<div class="pnl-basis">未提供盈亏口径数据，无法计算组合盈亏；不展示估算数字。</div>'
+                '</section>')
+    amount_raw = str(pnl.get("amount", "")).strip()
+    amount_v = _num(amount_raw)
+    pct_raw = str(pnl.get("pct", "")).strip()
+    pct_v = _num(pct_raw) if pct_raw else None
+    cost_v = _num(pnl.get("cost_basis")) if pnl.get("cost_basis") is not None else None
+    cls_dir = "fall" if (amount_v is not None and amount_v < 0) else ("rise" if (amount_v is not None and amount_v > 0) else "")
+    currency = str(pnl.get("currency") or "CNY")
+    label = str(pnl.get("label") or ("组合盈亏（估算）" if pnl.get("estimated") else "组合盈亏"))
+    est_tag = ('<span class="pill hot">估算</span>'
+               if pnl.get("estimated") and "估算" not in label else "")
+    amount_txt = esc(amount_raw or "数据不足")
+    if amount_v is not None:
+        amount_txt = (("+" if amount_v > 0 else "") + _fmt_money(amount_v, 0 if abs(amount_v) >= 100 else 1))
+    num_attrs = (
+        f' data-amount="{_num_attr(amount_v)}"'
+        + (f' data-pct="{_num_attr(pct_v)}"' if pct_v is not None else "")
+        + (f' data-cost="{_num_attr(cost_v)}"' if cost_v is not None else "")
+        + f' data-currency="{esc(currency)}"')
+    pct_txt = ""
+    if pct_v is not None:
+        pct_txt = (f'<span class="pnl-pct {cls_dir}" data-pct="{_num_attr(pct_v)}">'
+                   f'{pct_v:+.2f}%</span>')
+    meta_rows = []
+    if pnl.get("scope"):
+        meta_rows.append(f'<div><dt>统计范围</dt><dd>{esc(pnl["scope"])}</dd></div>')
+    meta_rows.append(f'<div><dt>币种</dt><dd>{esc(currency)}</dd></div>')
+    meta_html = ('<dl class="pnl-meta">' + "".join(meta_rows) + "</dl>") if meta_rows else ""
+    basis = f'<div class="pnl-basis">{esc(pnl["basis"])}</div>' if pnl.get("basis") else ""
+    return (
+        '<section class="pnl-card" aria-label="组合盈亏">'
+        f'<div class="pnl-main"><div>'
+        f'<div class="pnl-label">{esc(label)} {est_tag}</div>'
+        f'<div class="pnl-num {cls_dir}"{num_attrs}>{amount_txt}</div>'
+        f'</div>{pct_txt}</div>'
+        f'{meta_html}{basis}'
+        '</section>')
+
+
+def _v211_attention_list(items):
+    items = [i for i in (items or []) if isinstance(i, dict) and i.get("text")]
+    if not items:
+        return '<div class="empty-state">本时段无需要立即处理的事项。</div>'
+    out = ['<ul class="attention">']
+    for it in items:
+        lv = str(it.get("level") or "info").lower()
+        if lv in ("high", "urgent", "p0"):
+            sev = "high"
+        elif lv in ("med", "medium", "warn", "p1"):
+            sev = "med"
+        else:
+            sev = "info"
+        label, mark = SEV_LABEL[sev]
+        lab = str(it.get("label") or label)
+        out.append(f'<li class="sev-{sev}"><span class="sev-mark">{esc(mark)} {esc(lab)}</span>'
+                   f'<p>{esc(it["text"])}</p></li>')
+    out.append("</ul>")
+    return "\n".join(out)
+
+
+def _v211_risk_html(brief):
+    mr = brief.get("max_risk")
+    if not mr:
+        return ""
+    if isinstance(mr, dict):
+        title = str(mr.get("title") or "最大风险")
+        text = str(mr.get("text") or "")
+    else:
+        title, text = "最大风险", str(mr)
+    if not title.startswith("最大风险"):
+        title = "最大风险 · " + title
+    return (f'<div class="risk-box"><div class="risk-title">{esc(title)}</div>'
+            f'<p>{esc(text)}</p></div>')
+
+
+def _v211_alerts_block(brief):
+    return ('<section class="block-card alerts-card" aria-label="需要立即关注">'
+            f'<div class="block-title">需要立即关注</div>{_v211_attention_list(brief.get("attention"))}'
+            f'{_v211_risk_html(brief)}</section>')
+
+
+def _v211_freshness_html(brief):
+    items = [i for i in (brief.get("freshness") or []) if isinstance(i, dict)]
+    if not items:
+        as_of = brief.get("as_of") or {}
+        if isinstance(as_of, dict):
+            if as_of.get("holdings_updated"):
+                items.append({"label": "持仓档案", "value": as_of["holdings_updated"],
+                              "kind": "holdings", "date": as_of.get("holdings_date", ""), "stale": True})
+            if as_of.get("market_data"):
+                items.append({"label": "行情数据", "value": as_of["market_data"],
+                              "kind": "market", "date": as_of.get("market_date", "")})
+    if not items:
+        return '<div class="empty-state">未提供数据时点信息，请核对持仓档案与行情日期。</div>'
+    out = ['<div class="fresh-grid">']
+    for it in items:
+        stale = bool(it.get("stale")) or str(it.get("status", "")).lower() == "stale"
+        note = it.get("note") or ""
+        tag = f'<span class="fnote">{esc(note)}</span>' if note else ""
+        kind = str(it.get("kind") or "other")
+        date = str(it.get("date") or "")
+        out.append(f'<div class="fresh-item{" stale" if stale else ""}" '
+                   f'data-kind="{_html.escape(kind, quote=True)}" '
+                   f'data-date="{_html.escape(date, quote=True)}" '
+                   f'data-stale="{"true" if stale else "false"}">'
+                   f'<span class="fk">{esc(it.get("label", ""))}</span>'
+                   f'<span class="fv">{esc(it.get("value", ""))}</span>{tag}</div>')
+    out.append("</div>")
+    return "".join(out)
+
+
+def _v211_trust_note(brief):
+    trade_mode = str(brief.get("trade_mode") or "no_fill").lower()
+    note = str(brief.get("trade_note") or "").strip()
+    if not note:
+        if trade_mode == "actual":
+            note = "交易口径：已按成交回传记录列示。"
+        else:
+            note = ("交易口径：无成交回传记录，无法确认是否已下单或成交（不代表未下单）。"
+                    "所有减仓/加仓/接回均为条件触发或模拟测算，非实际成交，也不代表实际获利。")
+    elif trade_mode != "actual" and not re.search(r"非实际成交|模拟|假设|条件触发|纸上", note):
+        note += "（均为条件触发/模拟测算，非实际成交）"
+    return ('<div class="trust-note"><b>口径说明。</b>'
+            f'{esc(note)} 数据门禁不代表投资判断正确。</div>')
+
+
+def _v211_meta_block(brief):
+    return ('<section class="block-card meta-card" aria-label="数据新鲜度与口径">'
+            '<div class="block-title">数据新鲜度</div>'
+            f'{_v211_freshness_html(brief)}{_v211_trust_note(brief)}</section>')
+
+
+def _v211_manual_feedback(brief):
+    """按结构化本人手动反馈记录渲染实际交易（v2.11.5）。
+
+    只从 brief.manual_feedback 逐笔渲染；无记录不输出。记录缺字段或未确认时标待本人确认，
+    不用正文自由声称替代。
+    """
+    recs = [r for r in (brief.get("manual_feedback") or []) if isinstance(r, dict)]
+    if not recs:
+        return ""
+    rows = []
+    for rec in recs:
+        name = str(rec.get("name") or rec.get("ticker") or "未命名标的").strip()
+        side_raw = str(rec.get("side") or "").strip().lower()
+        side = "买入" if side_raw == "buy" else ("卖出" if side_raw == "sell" else "方向待确认")
+        qty = _num(rec.get("qty"))
+        price = _num(rec.get("price"))
+        status_raw = str(rec.get("status") or "").strip().lower()
+        confirmed = rec.get("confirmed") is True
+        if not confirmed:
+            status_txt = "待本人确认"
+        elif status_raw == "filled":
+            status_txt = "已成交"
+        elif status_raw == "partial":
+            status_txt = "已部分成交"
+        elif status_raw == "submitted":
+            status_txt = "已提交委托"
+        else:
+            status_txt = "待本人确认"
+        bits = [esc(name), side]
+        if qty is not None:
+            bits.append(f"{qty:g} 股")
+        if price is not None:
+            bits.append(f"价格 {price:g} 元")
+        t = str(rec.get("time") or "").strip()
+        if t:
+            bits.append(esc(t))
+        bits.append(status_txt)
+        bits.append("本人手动确认" if confirmed else "待本人确认")
+        rows.append("<li>" + " · ".join(bits) + "</li>")
+    return ('<section class="block-card manual-card" aria-label="本人手动确认记录">'
+            '<div class="block-title">本人手动确认记录</div>'
+            '<ul class="manual-list">' + "".join(rows) + "</ul></section>")
+
+
+def _v211_changes(items):
+    items = [str(x) for x in (items or []) if str(x).strip()]
+    if not items:
+        return '<div class="empty-state">本时段无重要变化，维持上次判断与条件触发计划。</div>'
+    return '<ul class="changes">' + "".join(f"<li>{esc(x)}</li>" for x in items) + "</ul>"
+
+
+def _v211_focus(items):
+    items = [i for i in (items or []) if isinstance(i, dict) and i.get("name")]
+    if not items:
+        return '<div class="empty-state">未提供重点持仓摘要，完整个股研究见下方「完整研究资料」。</div>'
+    out = ['<div class="focus-list">']
+    for it in items:
+        act = str(it.get("act_tag") or infer_act(it.get("act", ""))).strip()
+        cls_act = ACT_CLASS.get(act, "")
+        chg = str(it.get("chg") or "")
+        d = chg_dir(chg)
+        arrow = {"rise": "▲", "fall": "▼"}.get(d, "")
+        fields = [("变化", "change"), ("为何关注", "why"), ("判断依据", "basis"),
+                  ("条件/应对", "condition"), ("重新评估", "reassess")]
+        has_fields = any(str(it.get(k) or "").strip() for _, k in fields)
+        out.append('<div class="focus-row">')
+        out.append('<div class="focus-main">'
+                   f'<span class="focus-name">{esc(it["name"])}</span>'
+                   + (f'<span class="focus-code">{esc(it.get("code", ""))}</span>' if it.get("code") else "")
+                   + '</div>')
+        out.append(f'<div class="focus-side"><span class="focus-chg {d}">{arrow}{esc(chg)}</span>'
+                   f'<span class="act {cls_act}">{esc(act)}</span></div>')
+        if has_fields:
+            out.append('<div class="focus-fields">')
+            for label, k in fields:
+                val = str(it.get(k) or "").strip()
+                if val:
+                    out.append(f'<p class="ff"><b>{label}</b>{esc(val)}</p>')
+            out.append("</div>")
+        elif it.get("concl"):
+            out.append(f'<div class="focus-concl">{esc(it["concl"])}</div>')
+        out.append("</div>")
+    out.append("</div>")
+    return "\n".join(out)
+
+
+def _v211_triggers(items, report_time=None):
+    its = [i for i in (items or []) if isinstance(i, dict)]
+    if not its:
+        return '<div class="empty-state">未提供条件触发项。</div>'
+    norm = [v211.normalize_trigger(i, report_time=report_time) for i in its]
+    shared = v211.shared_time_context(norm)
+    meta = ""
+    if shared:
+        eff = norm[0]["effective_from"]
+        asof = norm[0]["data_as_of"]
+        meta = (f'<div class="trigger-meta">生效 {esc(v211.short_dt(eff))} · '
+                f'截至 {esc(v211.short_dt(asof))}</div>')
+    return meta + '<div class="triggers">' + _trigger_bar_html(
+        its, show_time=not shared, report_time=report_time) + "</div>"
+
+
+def _v211_watch(items):
+    items = [str(x) for x in (items or []) if str(x).strip()]
+    if not items:
+        return '<div class="empty-state">下一步暂无新增观察事项。</div>'
+    return '<ol class="watch-list">' + "".join(f"<li>{esc(x)}</li>" for x in items) + "</ol>"
+
+
+def _v211_stats_table(stats):
+    rows = []
+    for s in stats or []:
+        if not isinstance(s, dict):
+            continue
+        v, delta, d = split_stat(s.get("v"))
+        k = cls(s.get("cls"))
+        rows.append(f'<tr><td data-l="指标">{esc(s.get("k", ""))}</td>'
+                    f'<td data-l="数值" class="{k}">{esc(v)}</td>'
+                    f'<td data-l="涨跌" class="{d or k}">{esc(delta)}</td></tr>')
+    if not rows:
+        return ""
+    return ('<div class="tbl"><table><tr><th>指标</th><th>数值</th><th>涨跌</th></tr>'
+            + "".join(rows) + "</table></div>")
+
+
+def _v211_layer3(data, cov, meta):
+    blocks = data.get("blocks", [])
+    inner = ['<div class="legend"><b>代号说明：</b>市场状态 S0 恐慌 / S1 修复 / S2 存量震荡 / '
+             'S3 启动 / S4 延续 / S5 分配 / S6 退潮；SEI 为板块衰竭指数（0–100，越高越接近衰竭）；'
+             '证据级别 P1 官方或交易所 &gt; P2 主流媒体 &gt; P3 聚合或研报 &gt; P4 传闻（不可单独支撑结论）。'
+             '完整卡片内的证据序号默认隐藏，点顶栏「证据」按钮可显示。</div>']
+    if data.get("regime"):
+        inner.append('<div class="layer-sub">市场分析（大势与指数）</div>')
+        inner.append(f'<p class="regime">{esc(data["regime"])}</p>')
+        inner.append(_v211_stats_table(data.get("stats")))
+    for bi, b in enumerate(blocks):
+        if b.get("h2"):
+            inner.append(f'<h2 id="sec-{bi}">{esc(b["h2"])}</h2>')
+        inner.append(render_block(b))
+    return (
+        '<details class="deep" id="full-research">'
+        '<summary><div><div class="deep-title">完整研究资料</div>'
+        '<div class="deep-sub">市场分析 · 个股研究 · 多空辩论 · 技术指标 · 对账复盘 · 证据清单（默认折叠，按需展开）</div></div></summary>'
+        '<div class="deep-body">' + "\n".join(x for x in inner if x) + "</div></details>")
+
+
+def _build_v211_facts(data, brief, head, report_date, session, report_time=""):
+    """供门禁复算的隐藏事实（渲染器与门禁共用同一套规则）。"""
+    pnl = brief.get("pnl") if isinstance(brief.get("pnl"), dict) else {}
+    amount = _num(pnl.get("amount")) if pnl.get("amount") is not None else None
+    pct = _num(pnl.get("pct")) if pnl.get("pct") is not None else None
+    cost = _num(pnl.get("cost_basis")) if pnl.get("cost_basis") is not None else None
+    pnl_items = []
+    for it in (pnl.get("items") or []):
+        if isinstance(it, dict) and _num(it.get("value")) is not None:
+            pnl_items.append({"label": str(it.get("label") or ""),
+                              "value": _num(it.get("value"))})
+    charts = []
+    for c in (data.get("charts") or []):
+        if not isinstance(c, dict):
+            continue
+        items = []
+        for it in (c.get("items") or []):
+            if isinstance(it, dict) and _num(it.get("value")) is not None:
+                items.append({"label": str(it.get("label") or ""),
+                              "value": _num(it.get("value")),
+                              "other": v211.is_other_label(it.get("label"))})
+        charts.append({"type": str(c.get("type") or ""), "title": str(c.get("title") or ""),
+                       "note": str(c.get("note") or ""), "items": items})
+    if not pnl_items:
+        for c in charts:
+            if c["type"] == "pnl_contrib":
+                pnl_items = [{"label": x["label"], "value": x["value"]} for x in c["items"]]
+                break
+    triggers = []
+    for raw in (brief.get("triggers") or []):
+        if not isinstance(raw, dict):
+            continue
+        t = v211.normalize_trigger(raw, report_time=report_time)
+        triggers.append({k: t[k] for k in (
+            "name", "ticker", "declared_status", "status", "time_state", "raw_state",
+            "current", "target", "direction", "current_met",
+            "session_touched", "order_status", "fill_status", "effective_from",
+            "data_as_of", "distance", "distance_pct",
+            "detail", "session_note")})
+    freshness = []
+    for raw in (brief.get("freshness") or []):
+        if not isinstance(raw, dict):
+            continue
+        stale = bool(raw.get("stale")) or str(raw.get("status", "")).lower() == "stale"
+        freshness.append({"label": str(raw.get("label") or ""),
+                          "value": str(raw.get("value") or ""),
+                          "kind": str(raw.get("kind") or "other"),
+                          "date": str(raw.get("date") or ""),
+                          "stale": stale,
+                          "note": str(raw.get("note") or "")})
+    focus = []
+    for it in (brief.get("focus") or []):
+        if isinstance(it, dict):
+            focus.append({k: str(it.get(k) or "") for k in (
+                "name", "code", "chg", "act_tag", "change", "why", "basis",
+                "condition", "reassess", "concl")})
+    texts = {
+        "attention": [str(i.get("text") or "") for i in (brief.get("attention") or []) if isinstance(i, dict)],
+        "changes": [str(x) for x in (brief.get("changes") or [])],
+        "next_watch": [str(x) for x in (brief.get("next_watch") or [])],
+        "trade_note": str(brief.get("trade_note") or ""),
+        "focus": focus,
+    }
+    return {
+        "schema": "2.11.2",
+        "report_date": str(report_date or ""),
+        "session": str(session or ""),
+        "report_time": str(report_time or ""),
+        "headline": str(head or ""),
+        "pnl": {
+            "label": str(pnl.get("label") or ""),
+            "amount": amount, "pct": pct, "cost_basis": cost,
+            "currency": str(pnl.get("currency") or ""),
+            "scope": str(pnl.get("scope") or ""),
+            "basis": str(pnl.get("basis") or ""),
+            "estimated": bool(pnl.get("estimated")),
+            "items": pnl_items,
+        },
+        "charts": charts,
+        "triggers": triggers,
+        "freshness": freshness,
+        "brief_texts": texts,
+        "trade_mode": str(brief.get("trade_mode") or "no_fill"),
+        "manual_feedback": [
+            {k: rec.get(k) for k in ("ticker", "name", "side", "qty", "price",
+                                     "time", "status", "confirmed", "note") if k in rec}
+            for rec in (brief.get("manual_feedback") or []) if isinstance(rec, dict)
+        ],
+    }
+
+
+def _headline_html(text):
+    """按中文标点切段，短句不拆行，避免标题出现孤立数字/残词。"""
+    s = str(text or "")
+    segs = re.findall(r"[^：，；]+[：，；]?|[：，；]", s) or [s]
+    out = []
+    for seg in segs:
+        if len(seg) <= 11:
+            out.append(f'<span class="nw">{esc(seg)}</span>')
+        else:
+            out.append(esc(seg))
+    return "".join(out)
+
+
+def render_v211(data, css):
+    meta = data.get("meta", {})
+    brief = data.get("brief") if isinstance(data.get("brief"), dict) else {}
+    _CTX["id_meta"] = data.get("_id_meta", {})
+    _CTX["by_ticker"] = data.get("_id_meta_by_ticker", {})
+    _CTX["anchors"] = Anchors()
+
+    try:
+        cov = int(round(float(meta.get("coverage", "0"))))
+    except (TypeError, ValueError):
+        cov = _html.escape(str(meta.get("coverage", "--")))
+
+    date_txt = str(meta.get("h1", ""))
+    m = re.search(r"(\d{4}-\d{2}-\d{2})\s*(周[一二三四五六日])?", date_txt)
+    dstr = f"{m.group(1)} {m.group(2) or ''}".strip() if m else ""
+    sess_key = str(meta.get("session") or "").strip()
+    if sess_key not in ("pre", "noon", "post", "quick"):
+        if "盘后" in date_txt or "盘后" in str(brief.get("session_label", "")):
+            sess_key = "post"
+        elif "午" in date_txt or "午" in str(brief.get("session_label", "")):
+            sess_key = "noon"
+        else:
+            sess_key = "pre"
+    sess = "盘后" if sess_key == "post" else ("午间" if sess_key == "noon" else "盘前")
+    report_date = str(meta.get("date") or (m.group(1) if m else "")).strip()
+    report_time = str(brief.get("report_time") or meta.get("report_time")
+                      or v211.default_report_time(report_date, sess_key))
+    head = str(brief.get("headline") or meta.get("headline") or date_txt.replace(dstr, "").strip(" ·") or "持仓日报")
+
+    facts = _build_v211_facts(data, brief, head, report_date, sess_key, report_time)
+    facts_attr = _html.escape(json.dumps(facts, ensure_ascii=False, separators=(",", ":")), quote=True)
+
+    parts = ['<!doctype html><html lang="zh" data-theme="dark"><head>',
+             '<meta charset="utf-8">',
+             '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">',
+             '<meta name="color-scheme" content="dark light">',
+             f'<meta name="theme-color" content="{_theme_bg_colors(css)[1]}">',
+             '<meta name="dpa-layout" content="v211">',
+             f"<title>{_html.escape(str(meta.get('title', head)))}</title>",
+             build_theme_js(css),
+             f"<style>{css}</style></head>"]
+    parts.append(f'<body data-report-date="{esc(report_date)}" data-session="{esc(sess_key)}" '
+                 f'data-report-time="{esc(report_time)}">'
+                 '<div class="wrap">')
+
+    # 顶栏：日期/时段 + 覆盖率 + 主题/证据开关
+    parts.append(
+        '<header class="topbar">'
+        '<span class="brand">持仓日报</span>'
+        f'<span class="hdate">{esc(dstr.split(" ")[0])} · {esc(brief.get("session_label") or sess)}</span>'
+        f'<span class="cov" title="机械门禁计算的字段覆盖率">覆盖 {cov}%</span>'
+        f'{THEME_TOGGLE_BTN}'
+        '<button class="tbtn evbtn" type="button" id="ev-toggle" '
+        'aria-label="显示证据编号" title="显示或隐藏证据编号" aria-pressed="false">证据</button>'
+        '</header>')
+
+    # 第一层：10 秒读完（桌面双栏；手机合并为 3 张卡：盈亏 / 关注与风险 / 新鲜度与口径）
+    parts.append('<section class="hero">')
+    parts.append(f'<h1>{_headline_html(head)}</h1>')
+    parts.append('</section>')
+    parts.append('<div class="layer1-grid">')
+    parts.append(_v211_pnl_card(brief))
+    parts.append('<div class="layer1-side">')
+    parts.append(_v211_alerts_block(brief))
+    parts.append(_v211_meta_block(brief))
+    parts.append('</div></div>')
+    manual_html = _v211_manual_feedback(brief)
+    if manual_html:
+        parts.append(manual_html)
+
+    # 第二层：1 分钟读完（桌面双栏：主栏变化/图表/重点持仓；侧栏触发状态/下一步观察）
+    parts.append('<div class="layer-tag"><b>1 分钟</b></div>')
+    parts.append('<div class="layer2-grid"><div class="l2-main">')
+    parts.append('<div class="section-head"><h2>重要变化</h2></div>')
+    parts.append(_v211_changes(brief.get("changes")))
+
+    charts = [c for c in (data.get("charts") or []) if isinstance(c, dict)]
+    if charts:
+        parts.append('<div class="section-head"><h2>关键图表</h2></div>')
+        parts.append('<div class="charts">' + "".join(_chart_card(c) for c in charts) + "</div>")
+
+    parts.append('<div class="section-head"><h2>重点持仓与依据</h2></div>')
+    parts.append(_v211_focus(brief.get("focus")))
+    parts.append('</div><aside class="l2-side">')
+    parts.append('<div class="section-head"><h2>触发状态</h2></div>')
+    parts.append(_v211_triggers(brief.get("triggers"), report_time))
+    parts.append('<div class="section-head"><h2>下一步观察</h2></div>')
+    parts.append(_v211_watch(brief.get("next_watch")))
+    parts.append('</aside></div>')
+
+    # 第三层：完整研究资料（折叠）
+    parts.append(_v211_layer3(data, cov, meta))
+    # 来源/口径/免责：始终在页面底部可展开，不随第三层折叠
+    parts.append(_v211_sources_and_footer(data, cov, meta))
+    parts.append(f'<template id="v211-facts" data-json="{facts_attr}"></template>')
+    parts.append("</div></body></html>")
+    return "\n".join(parts)
+
+
+def strip_details(html_text):
+    """移除所有 details 块（含嵌套），用于估算默认可见文本。"""
+    s = str(html_text or "")
+    prev = None
+    while prev != s:
+        prev = s
+        s = re.sub(r"<details\b[^>]*>(?:(?!<details\b).)*?</details>", "", s, flags=re.S | re.I)
+    return s
+
+
+def visible_text(html_text, include_details=False):
+    """提取正文纯文本（去 script/style/页脚免责/标签/空白），供字数验收。
+
+    默认只算「默认展示的正文」：折叠 details（第三层完整研究）与页脚
+    （免责声明 + 版本条，固定法务文案不计入正文字数）都不计。
+    """
+    s = re.sub(r"<head\b[^>]*>.*?</head>", " ", str(html_text or ""), flags=re.S | re.I)
+    s = re.sub(r"<script\b[^>]*>.*?</script>", " ", s, flags=re.S | re.I)
+    s = re.sub(r"<style\b[^>]*>.*?</style>", " ", s, flags=re.S | re.I)
+    s = re.sub(r"<footer\b[^>]*>.*?</footer>", " ", s, flags=re.S | re.I)
+    if not include_details:
+        s = strip_details(s)
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = _html.unescape(s)
+    return re.sub(r"\s+", "", s)
+
+
+def visible_metrics(html_text):
+    return {"default_chars": len(visible_text(html_text, False)),
+            "full_chars": len(visible_text(html_text, True))}
+
+
+def budget_ok(html_text, session):
+    """默认展示字数是否落在该时段的规范区间内（无区间时返回 True）。"""
+    rng = WORD_BUDGET.get(str(session))
+    if not rng:
+        return True
+    n = visible_metrics(html_text)["default_chars"]
+    return rng[0] <= n <= rng[1]
+
+
 def write_recon_summary(data, out_path):
     """落盘紧凑对账摘要：下一轮只读这份，不读整份报告。"""
     lines = [f"# 对账摘要 {data.get('meta',{}).get('date','')} {data.get('meta',{}).get('session','')}", ""]
@@ -849,6 +1674,9 @@ def main():
     ap.add_argument("--session", required=True)
     ap.add_argument("--recon-out")
     ap.add_argument("--evidence-dir", help="证据目录（生成每张卡的证据清单）")
+    ap.add_argument("--layout", choices=["auto", "legacy", "v211"], default="auto",
+                    help="版式：auto=按 data.json schema 自动选择；legacy=回滚 v2.10；v211=强制新版")
+    ap.add_argument("--metrics", action="store_true", help="打印默认/全文可见字数（JSON）")
     args = ap.parse_args()
 
     data = json.loads(Path(args.data).read_text(encoding="utf-8"))
@@ -858,10 +1686,20 @@ def main():
         data["_id_meta"] = load_id_meta(args.evidence_dir, args.date, args.session)
         data["_id_meta_by_ticker"] = load_id_meta_by_ticker(
             args.evidence_dir, args.date, args.session)
-    css = (ASSETS / "style.css").read_text(encoding="utf-8")
-    Path(args.out).write_text(render(data, css), encoding="utf-8")
+    layout = args.layout
+    if layout == "auto":
+        layout = "v211" if is_v211(data) else "legacy"
+    if layout == "v211":
+        css = V211_CSS_PATH.read_text(encoding="utf-8")
+        html_out = render_v211(data, css)
+    else:
+        css = (ASSETS / "style.css").read_text(encoding="utf-8")
+        html_out = render(data, css)
+    Path(args.out).write_text(html_out, encoding="utf-8")
     if args.recon_out:
         write_recon_summary(data, args.recon_out)
+    if args.metrics:
+        print("metrics:", json.dumps(visible_metrics(html_out), ensure_ascii=False))
     print("rendered:", args.out)
 
 

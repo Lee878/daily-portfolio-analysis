@@ -95,7 +95,7 @@ Bark **只负责叫醒**：通知栏放不下整份报告，正文截断在 400 
 1. 改对应文件：`SKILL.md`（流程）、`scripts/gate_check.py`（阈值）、
    `references/*.md`（方法论）、`assets/*`（样式与数据契约）。
 2. **必须补回归用例**：`tests/test_regressions.py`，能复现改动前后的差异。
-3. 跑测试：`python -m unittest discover -s tests`（197 项，必须全绿）。
+3. 跑测试：`python -m unittest discover -s tests`（308 项，必须全绿）。
 4. 升版本并重算指纹：
 
    ```bash

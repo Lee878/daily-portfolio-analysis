@@ -1,10 +1,10 @@
 ---
 name: daily-portfolio-analysis
 description: "深度持仓分析引擎。读取持仓档案，对每只持仓标的执行四层多角色辩论分析（5视角数据采集→多空强制辩论→三视角风控评估→基金经理终审），输出盘前/午间/盘后三时段深度报告。证据门禁：取证不达标禁止辩论、论点无证据ID禁止交付。当用户要求做每日持仓分析、盘前报告、午间总结、盘后总结、持仓操作建议、持仓诊断时使用。支持A股、港股、美股、基金多账户组合。"
-description_zh: "深度持仓分析引擎：把每日持仓复盘做成带机械门禁的流程。取证不达标脚本直接阻断辩论，论点不挂证据 ID 报告门禁止交付，所有数字可追溯到证据文件。输出盘前 / 午间 / 盘后三时段 HTML 报告，深色默认、可切浅色。"
+description_zh: "深度持仓分析引擎：把每日持仓复盘做成带机械门禁的流程。取证不达标脚本直接阻断辩论，论点不挂证据 ID 报告门禁止交付，所有数字可追溯到证据文件。输出盘前 / 午间 / 盘后三时段 HTML 报告，v2.11 渐进式三层信息架构（10 秒速览 / 1 分钟决策 / 按需展开完整研究），深色默认、可切浅色、手机优先。"
 description_en: "Evidence-gated daily portfolio analysis. Every number is traceable to an evidence file; the gates block delivery when sourcing falls short, so output quality does not decay over time. Produces pre-market, midday and post-market HTML reports with a dark-first, light-switchable theme."
 author: Lee878
-version: 2.10.3
+version: 2.11.7
 metadata:
   license: MIT
   requires-python: ">=3.10"
@@ -39,6 +39,36 @@ metadata:
 10. **取数两级优先**：脚本先出骨架（akshare/yfinance 直连；网络受限时全 missing），
    补证首选 NeoData MCP（平台侧通道，不受本机代理影响），派生指标用脚本算。
    agent 的判断力应花在新闻、财报、产业链、宏观上，而不是手工搬运行情数字。
+11. **v2.11 渐进式展示与可信度（默认版式）**：
+   - 三层结构：首屏 10 秒（时段 / 组合盈亏及统计范围 / 需立即关注 / 最大风险 / 数据新鲜度）→
+     1 分钟（重要变化 / 关键图表 / 重点持仓与决策依据 / 条件触发状态 / 下一步观察）→
+     按需展开（完整市场分析 / 个股研究 / 技术指标 / 多空辩论 / 证据 / 历史复盘，折叠保留）。
+   - 默认展示字数目标：盘前 600–900、午间 200–400、盘后 1200–2000；没有重要变化允许极短报告。
+   - 没有实际成交回传时，禁止写"卖对了/买对了/实际获利/真实成交"等未加模拟/条件/非实际成交限定的说法；
+     价格触及 ≠ 实际成交；持仓档案日期 ≠ 行情日期；盈亏必须写清估算范围/币种/依据；
+     门禁 PASS 只代表证据与引用合规，不代表投资判断正确。
+   - 触发状态必须用枚举（status/session_touched/order_status/fill_status + effective_from/data_as_of），
+     禁止自然语言子串判断；无成交回传不得推断未下单；不画现价/目标价默认进度条，改显示距目标金额/百分比。
+   - **时间边界（v2.11.2/v2.11.3）**：报告必须记录 `report_time`（报告时点，完整到 HH:MM）。报告时点早于
+     `effective_from` → 显示「未生效」；已生效但 `data_as_of` 早于生效时点 → 显示「数据不足」，不得判定当前
+     满足或不满足；**数据截至晚于报告时点（未来行情）→ 门禁与证据检查按完整时刻拒绝，渲染显示「数据不足」且
+     不判定满足与否**；前收/旧行情仅作参考（`（参考）`，距目标显示未知）；同日、跨日、相等及缺失/缺时刻均由
+     `v211.trigger_time_state()` 机械判定。
+   - **可见文本一致性（v2.11.2）**：门禁同时核对可见文字、展示属性与隐藏 facts（三方一致）。改可见状态、
+     成交回传、时段触及、现价/目标、距目标百分比、集中度最大项/其他条目、委托/时间都会被拦。
+   - **无本人反馈时的措辞（v2.11.2～v2.11.4）**：三层均不得出现「未成交」「无美股成交」「已执行完毕」「未成交，正确」，
+     也不得出现正向确定性成交/委托断言（「已成交」「今日已卖出 N 股」「已全部成交」「卖出成功」「已下单」「已委托」
+     「已提交委托」「委托已提交」「条件单已成交」），也不得仅凭正文声称「用户已手动确认成交」即认可；
+     无反馈只能写模拟/假设或「待手动确认/未知」。实际结果以本人手动反馈为准：仅当 `brief.manual_feedback` 有
+     字段完整、时间合法且 `confirmed: true` 的结构化记录时才允许对应成交/委托表述（`trade_mode=actual` 必须有
+     filled/partial 记录）。断言须**逐笔**关联同一记录：标的、方向、股数、价格、状态明确时必须逐项一致，
+     多记录不得拼接字段，委托不能当成交，部分成交不能写全部成交，无法唯一核实则拦截；实际成交优先从
+     结构化记录渲染。按分句核对（逗号后的限定不豁免前句），「条件/条件单」不当作假设；
+     免责声明不豁免；无回传连续交易日必须写明「按工作日估算」。
+   - 重点持仓每条写齐五要素：变化、为何值得关注、判断依据、条件/应对、重新评估信号。
+   - 核心数字由渲染器写入隐藏 facts、报告门机械复算（盈亏/贡献合计/比例 vs 成本/集中度/触发与行情/日期/标题），
+     改数字、日期、状态都会被拦；图表「其他」不参与最大单一持仓评选。
+   - 完整规范见 `references/report-v211.md`；回滚旧版加 `--layout legacy`。
 
 ## 强制工作流（七步法）
 
@@ -186,9 +216,19 @@ python scripts/gate_check.py --report-root <daily-reports> --date <日期> \
 
 ### Step 5 填 data.json（渲染器出 HTML，MD 存档）
 
-- 按 [assets/data-schema.md](assets/data-schema.md) 填紧凑 data.json：meta/stats/regime/blocks/sources，
-  卡片用结构化字段，渲染器套固化壳；分析细节参考 [output-templates.md](references/output-templates.md) 与
-  [report-html-template.md](references/report-html-template.md)。
+- 按 [assets/data-schema.md](assets/data-schema.md) 填紧凑 data.json：v2.11 默认版式在旧字段
+  （meta/stats/regime/blocks/sources）之上追加 `"schema":"2.11"`、`brief`（三层展示所需短文本）与 `charts`；
+  **旧 `blocks` 一个都不能少**，它承载完整研究并折叠进第三层。
+- 默认展示层不要放内部策略编号（S0–S6/SEI）、连续证据 ID、重复行情、情绪化描述；
+  背景细节全部留在 `blocks`；标题用结论式 `brief.headline`。
+- 图表只画 `pnl_contrib` / `allocation` / `concentration` / `trigger_progress`，数值必须可追溯；
+  数据不足时不填或填 `empty_reason`，渲染器隐藏图表并说明，禁止补零/编造；
+  `concentration` 的「其他」不参与最大单一持仓评选，前 N 大按实际数量生成。
+- 触发表用枚举字段（status / session_touched / order_status / fill_status / effective_from / data_as_of），
+  `pnl` 带 `cost_basis` 与 `items` 分项，`freshness` 带 `kind`/`date`，`focus` 写齐五要素；
+  新版报告门会机械复算核心数字（见 `scripts/v211_rules.py`）。
+- 规范：[references/report-v211.md](references/report-v211.md)、[output-templates.md](references/output-templates.md)；
+  旧版 Brief 版式规范 [report-html-template.md](references/report-html-template.md) 仅回滚时参照。
 - 每条多空论点末尾挂真实证据 ID，例：`铜库存连续三周下降，支撑铜价 [dp-007][nw-002]`。
 - 覆盖率横幅数字 = Step 3 机械值（run_daily 会校准）；信息来源折叠区列关键词/数据源/具体文章URL；每只标的列 gaps。
 
@@ -395,7 +435,8 @@ HTML 设计规范（Brief 浅色版式、响应式多空双栏、Regime 折叠�
 | 角色定义与 prompt | `references/agent-roles.md` |
 | 各市场数据源与信源白名单 | `references/data-sources.md` |
 | 各时段输出模板 | `references/output-templates.md` |
-| HTML 视觉与布局规范 | `references/report-html-template.md` |
+| v2.11 渐进式版式 / 视觉系统 / 可信度规范 | `references/report-v211.md` |
+| 旧版 v2.10 Brief 版式（回滚用） | `references/report-html-template.md` |
 | 数据驱动渲染：data.json 填写规范 | `assets/data-schema.md` |
 | 持仓截图 → holdings.md：快照契约与更新脚本 | assets/holdings-snapshot-schema.md |
 | 合规边界 | `references/risk-compliance.md` |
@@ -413,7 +454,9 @@ HTML 设计规范（Brief 浅色版式、响应式多空双栏、Regime 折叠�
 - 数据与代码分开放：代码入库（git），`config/` 与 `data/` 不入库，换电脑单独拷贝。
 - 改了受管文件（脚本/规范/样式/模板）后必须 `python scripts/release.py manifest`（发版用 `bump`）重算指纹，
   否则 `doctor` 会报漂移。
-- 回归测试：`python -m unittest discover -s tests`（从仓库根跑，当前 197 项，须全绿）。
+- 回归测试：`python -m unittest discover -s tests`（从仓库根跑，当前 308 项，须全绿）。
+- 版式回滚：`run_daily.py report ... --layout legacy` 强制 v2.10 Brief 版式；`--layout v211` 强制新版；
+  默认 `auto` 按 data.json 的 `schema` 选择（v2.11 数据走新版，旧数据走旧版）。
 
 ## 交付前自检（脚本门 + 人工确认）
 
@@ -435,6 +478,21 @@ HTML 设计规范（Brief 浅色版式、响应式多空双栏、Regime 折叠�
   多空双栏 / 共识分歧 / 风控（风报比+止损+目标）/ 证伪条件
 □ 重大事件周 A/B/C 情景（不预测方向）；报告不含期权/VIX/IV/PCR 策略板块
 □ 盘后有次日作战池；观察名单克制；信息来源折叠区；免责声明；缺口披露
+□ v2.11：首屏含时段/盈亏(范围币种依据)/立即关注/最大风险/数据新鲜度；默认可见字数在时段预算内；
+□ v2.11：完整研究在折叠区可展开；无「卖对了/实际获利」等未限定表述；触及≠成交标注；
+□ v2.11：图表无虚构数据（数据不足隐藏并说明）；证据编号默认隐藏、顶栏「证据」可显示
+□ v2.11.1：触发状态来自枚举且不误判否定句；无回传不推断未下单；重点持仓五要素齐全（变化/为何/依据/条件应对/重评估）；
+□ v2.11.1：核心数字一致性门禁通过（盈亏=分项合计、比例=盈亏/成本、集中度合计、触发与行情、日期、标题）
+□ v2.11.2：report_time 已写且早于 effective_from 显示未生效；已生效但 data_as_of 早于生效显示数据不足；
+□ v2.11.2：可见文字与 facts/属性一致（仅改可见文字会被拦）；完整研究无未限定「未成交/无美股成交/已执行」结论
+□ v2.11.3：report_time/effective_from/data_as_of 完整到时刻；data_as_of 晚于 report_time 被拒且不判定满足；
+□ v2.11.3：三层无正向成交/委托断言（已成交/已卖出 N 股/已全部成交/卖出成功/已下单/已委托）；免责声明不豁免；
+□ v2.11.3：无回传连续交易日统一写「按工作日估算」
+□ v2.11.4：无本人反馈不得出现「用户已手动确认成交/已提交委托/委托已提交/条件单已成交」；三层正反回归通过；
+□ v2.11.4：manual_feedback 结构化记录（confirmed=true、时间≤报告时点）才可支持实际成交/委托表述
+□ v2.11.5：成交/委托断言逐笔匹配同一记录（标的/方向/数量/价格/状态），多记录不拼接、委托≠成交、部分≠全部
+□ v2.11.6：显式陌生代码（BBB/ZZZ 等）不得当作省略标的；逗号后同笔价格/数量细节须与原记录核对；条件/模拟/行情描述不被误拦
+□ v2.11.7：显式成交价格字段（成交价/成交均价/成交单价/成交价格及常用间隔符）须与同一笔记录比对；正确价格与独立行情描述保留
 □ 关注库：已 Read watchlist.md 并按当盘市场纳入（pre→A股/港股，post→美股，午间不做）；
   到价标红且给"可接回清单(股数/止损/证伪)"或喊"先别接"；未到价不喊买；满4周提示重评估
 □ MD + 证据 JSON 已存档（证据文件不删除）

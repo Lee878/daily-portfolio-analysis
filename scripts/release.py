@@ -32,7 +32,7 @@ ENG = paths.ROOT
 VERSION_F = ENG / "VERSION.json"
 MANIFEST_F = ENG / "MANIFEST.json"
 PYPROJECT_F = ENG / "pyproject.toml"
-MIN_TESTS = 184
+MIN_TESTS = 295
 
 
 def managed_files():
@@ -51,7 +51,7 @@ def managed_files():
     items += [f"scripts/adapters/{p.name}"
               for p in sorted((paths.SCRIPTS / "adapters").glob("*.py"))]
     items += [f"references/{p.name}" for p in sorted(paths.REFERENCES.glob("*.md"))]
-    items += ["assets/style.css", "assets/disclaimer.html",
+    items += ["assets/style.css", "assets/style-v211.css", "assets/disclaimer.html",
               "assets/data-schema.md", "assets/holdings-template.md"]
     items += [f"assets/workbuddy-prompts/{p.name}"
               for p in sorted((paths.ASSETS / "workbuddy-prompts").glob("*.md"))]

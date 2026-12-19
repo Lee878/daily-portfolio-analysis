@@ -53,3 +53,18 @@ desktop.ini
 # ===== 构建/发布产物：绝不入库 =====
 # skill-studio 为本地构建与发布用的中间产物，不属于运行时包，公开仓不含。
 /skill-studio/
+
+# ===== 公开快照脱敏：内部协作/流程文档与本地证据不入库 =====
+/AGENTS.md
+/docs/HANDOFF.md
+/docs/RELEASE-PLAN.md
+/docs/TASK-*.md
+/docs/ROADMAP-*.md
+/docs/WEBAPP-ENTRY-ASSESSMENT.md
+/preview-*/
+/.codebuddy/
+/tmp-*.json
+/docs/ui-preview/prototype/
+/docs/ui-preview/local-integration/
+/prototype/mobile-dashboard/local/runtime*/
+/prototype/mobile-dashboard/local/**/state.json

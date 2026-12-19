@@ -16,8 +16,9 @@
 
 1. `{{REPO_DIR}}/SKILL.md`（七步法、双门禁、清仓口径、关注库、多空辩论、输出规范）
 2. `{{REPO_DIR}}/assets/data-schema.md`（只填 data.json，不写 HTML/CSS）
-3. `{{REPO_DIR}}/config/holdings.md`（最新持仓，勿用旧记忆）
-4. `{{REPO_DIR}}/config/watchlist.md`（关注库）
+3. `{{REPO_DIR}}/references/report-v211.md`（v2.11 三层结构 / brief 字段 / 图表 / 可信度红线）
+4. `{{REPO_DIR}}/config/holdings.md`（最新持仓，勿用旧记忆）
+5. `{{REPO_DIR}}/config/watchlist.md`（关注库）
 
 ## 执行步骤
 
@@ -55,10 +56,24 @@
    完整流程、禁止项与自检方法见 `{{REPO_DIR}}/references/debate-protocol.md`。
    5 视角 → 多空强制辩论 → 三视角风控 → 终稿；每条论点挂**真实存在**的 `[dp/nw/ch-xxx]`。
    按 data-schema 填一份紧凑 data.json（不写 builder、不写 HTML）。
+   - **v2.11 默认版式**：`data.json` 顶层加 `"schema":"2.11"`、`brief`、`charts`；旧 `blocks` 一个都不能少（完整研究折进第三层）。
+   - `brief` 必须含：结论式 `headline`、`pnl`（amount/pct/currency/scope/estimated/basis）、`attention`（需立即关注）、`max_risk`、`freshness`（持仓档案日期与各市场行情日期分开，陈旧标 stale）、`trade_mode`（无成交回传写 `no_fill`）+ `trade_note`、`report_time`、`changes`（无变化写 []）、`focus`、`triggers`（枚举+时间门控，触及≠成交）、`next_watch`。
+   - 默认展示字数目标 **1200–2000** 字（复盘 + 今晚/明日条件线 + 财报或宏观时点；细节留在 blocks）。压字数只把细节移进 `blocks`，不能删证据/删卡片。
+   - 默认层禁止：S0–S6/SEI 等未解释内部编号、连续证据 ID、重复行情、情绪化描述、同一结论反复出现。
+   - 可信度：没有实际成交回传时禁止写「卖对了/买对了/卖飞了/实际获利/真实成交」等无限定表述；条件单写「条件减 500（模拟，非实际成交）」，触发表区分「价格触及」与「实际成交」；盈亏必须写清统计范围/币种/计算依据（估算标 estimated:true）；不得用门禁 PASS 暗示判断正确。
+   - `charts` 只从已验证数据生成：`pnl_contrib` / `allocation` / `concentration` / `trigger_progress`；数据不足不填或写 `empty_reason`，禁止补零或编造。
+   - **v2.11.1 增补**：`triggers` 必须用枚举字段：`status`(met/not_met/unknown/not_active/data_insufficient)、`session_touched`(true/false/null)、`order_status`(conditional_plan/submitted/not_submitted/unknown)、`fill_status`(no_record/partial/filled/unknown)、`effective_from`、`data_as_of`、可选 `ticker`；禁止从无回传推断未下单；无默认进度条，展示距目标金额/百分比。
+   - `focus` 每条必须写齐五要素：`change` 变化、`why` 为何关注、`basis` 判断依据、`condition` 条件/应对、`reassess` 重新评估信号。
+   - `pnl` 补 `cost_basis`（有 pct 必填）与 `items` 分项贡献（合计=amount）；`basis` 写清汇率与费用处理；`freshness` 每条带 `kind` 与 `date`；`concentration` 的「其他」不参与最大持仓评选，前 N 大按实际条目数填写。
+   - 核心数字由渲染器写入隐藏 facts 并由报告门复算；改盈亏数字/比例/日期/触发状态会被拦，不要把数据不足硬凑成数字。
+   - **v2.11.2 增补**：`brief` 增加 `report_time`（如 `2026-12-18 09:00`）。时间门控：报告时点早于 `effective_from` → `status` 必须为 `not_active`（显示未生效）；已生效但 `data_as_of` 早于生效时点 → `status` 必须为 `data_insufficient`（显示数据不足，不得判定满足/不满足，前收仅作参考、距目标未知）。没有券商凭证时三层文案都禁止「未成交」「无美股成交」「已执行完毕」「未成交，正确」「不动正确」等确定性结论，只写价格事实、模拟结果、实际成交未知；门禁会同时核对可见文字与 facts/属性，只改可见文字也会 FAIL。
+   - **v2.11.4 增补**：无本人反馈时不得虚构已确认委托或成交；三层禁止「用户已手动确认成交」「已提交委托」「委托已提交」「条件单已成交」等。实际结果以本人手动反馈为准：有真实手动记录时填 `brief.manual_feedback`（name/ticker、side、qty、price、time、status、confirmed=true），无反馈填 `[]` 并展示待手动确认/未知；`trade_mode=actual` 必须有 filled/partial 手动记录。分句核对，逗号后限定不豁免前句；条件/条件单不是假设；保留模拟、假设、待手动确认/未知表述。实际成交/委托断言须逐笔匹配同一笔本人手动反馈记录（标的、方向、数量、价格、状态逐项一致）；多记录不得拼接，委托不能当成交，部分成交不能写全部成交，无法唯一核实不得展示；实际交易优先从 `brief.manual_feedback` 结构化记录渲染。断言中出现显式陌生代码/名称（如 BBB）不得当作省略标的；逗号后的价格/数量细节须与同一记录核对，不符即拦截；条件、模拟、行情描述照常表达。显式成交价格字段「成交均价/成交单价/成交价格」及冒号、等号、为、是、约等间隔符同样与同一记录核对，正确价格与独立行情描述保留。
+   - **v2.11.3 增补**：所有时间（`report_time`/`effective_from`/`data_as_of`）必须完整到 `HH:MM`，按完整时刻比较；`data_as_of` 晚于 `report_time` 属未来行情，报告门与证据检查都会 FAIL，不得据此判定满足/不满足。无券商凭证时三层都禁止正向成交/委托断言（已成交、今日已卖出 N 股、已全部成交、卖出成功、已下单、已委托等），仅单句含模拟/假设/若/未知等限定可写，免责声明不能豁免；无回传连续交易日统一写「按工作日估算」。
    关注库默认**全部深度分析**；确需降级某只，单次运行加 `--brief TICKER`（不要改配置文件）。
 
 4. **出报告 + 报告门**
    `python "{{REPO_DIR}}/scripts/run_daily.py" report --session post --date <当日> --data <绝对路径>/data.json`
+   （默认 `--layout auto` 按 schema 选 v2.11；排错/回滚可加 `--layout legacy` 用旧版 Brief 版式）
    - 退出码 **12** = 报告门 FAIL，**HTML 保留但降级**（首屏红条 + 签名 `content="DEGRADED …"`）。
      降级产物**可以交付**，但必须照实说明缺口；要拿到 PASS 签名就按 problems 修引用/覆盖率/缺口披露后重跑。
    - 证据门没过（10/11）照样会出报告，签名同样是 `DEGRADED`——不要因为签名不是 PASS 就丢下用户不管。

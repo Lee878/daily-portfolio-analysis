@@ -1,6 +1,6 @@
 {
-  "version": "2.10.3",
-  "released_at": "2026-10-28T23:29:37+08:00",
-  "minimum_tests": 184,
+  "version": "2.11.7",
+  "released_at": "2026-12-18T20:25:35+08:00",
+  "minimum_tests": 295,
   "changelog": "CHANGELOG.md"
 }

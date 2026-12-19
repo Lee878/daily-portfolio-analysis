@@ -1,11 +1,133 @@
-# data.json 填写规范（数据驱动渲染）v2.4.0
+# data.json 填写规范（数据驱动渲染）v2.11.7
 
 每轮报告**不写 HTML、不写 CSS、不写卡片函数**，只填一份紧凑 data.json；
-`scripts/render_report.py` 套固定壳渲染。门禁仍由 `scripts/gate_check.py` 机械校验。
+`scripts/render_report.py` 按 `schema` 自动选版式并套固定壳渲染。门禁仍由 `scripts/gate_check.py` 机械校验。
 
 **只填文字与结构化字段，证据 ID 直接写在文字里**，如 `[dp-001]`。
 
 ---
+
+## v2.11 新增：`schema` + `brief` + `charts`（默认版式）
+
+在旧结构（`meta/stats/regime/blocks/sources`）之上**追加**三块，旧字段一个都不能少——
+`blocks` 仍然承载全部研究内容，渲染时整体折叠进第三层「完整研究资料」，
+报告门的卡片/多空/证据/覆盖率校验照旧走 `blocks`。
+
+```json
+{
+  "schema": "2.11",
+  "meta": {"h1": "盘前持仓报告 · 2026-12-18 周五", "coverage": "82", "coverage_note": "…"},
+  "brief": {
+    "headline": "结论式标题（不是'盘前持仓报告'）",
+    "session_label": "盘前",
+    "report_time": "2026-12-18 09:00",
+    "pnl": {"label": "组合浮动盈亏", "amount": "-63,279", "pct": "-17.53%",
+            "cost_basis": 360902.4, "currency": "CNY", "scope": "全部在册持仓（档案股数）",
+            "estimated": true, "basis": "12-17收盘估算；汇率0.92/7.10；未计费用",
+            "items": [{"label": "某持仓", "value": -17735}, {"label": "其余N项", "value": -45544}]},
+    "attention": [{"level": "high|med|info", "label": "条件计划", "text": "…"}],
+    "max_risk": {"title": "集中度 + 档案未回传", "text": "…"},
+    "freshness": [{"label": "持仓档案", "value": "2026-11-30", "kind": "holdings",
+                   "date": "2026-11-30", "stale": true, "note": "13日未更新"},
+                  {"label": "A/港股行情", "value": "12-17 收盘", "kind": "market",
+                   "date": "2026-12-17"}],
+    "trade_mode": "no_fill",
+    "manual_feedback": [],
+    "trade_note": "31日无回传为工作日估算（起点11-05）；档案11-30后13个完整交易日未更新；无回传≠未下单；非实际成交。",
+    "changes": ["只写改变判断的变化；没有就 []"],
+    "focus": [{"name": "某持仓", "code": "601899.SH", "chg": "+2.43%", "act_tag": "减",
+               "change": "变化", "why": "为何值得关注", "basis": "判断依据",
+               "condition": "条件及应对方案", "reassess": "重新评估信号"}],
+    "triggers": [{"name": "紫金 25.20 减500", "ticker": "601899.SH",
+                  "status": "met|not_met|unknown|not_active|data_insufficient",
+                  "current": 25.25, "target": 25.20, "direction": "above",
+                  "session_touched": true,
+                  "order_status": "conditional_plan|submitted|not_submitted|unknown",
+                  "fill_status": "no_record|partial|filled|unknown",
+                  "effective_from": "2026-12-18 09:30", "data_as_of": "2026-12-17 15:00"}],
+    "next_watch": ["09:30 A/港股：…", "21:30 美股：…"]
+  },
+  "charts": [
+    {"type": "pnl_contrib", "title": "持仓盈亏贡献", "currency": "CNY", "unit": "元",
+     "estimated": true, "note": "未计费用", "items": [{"label": "某持仓", "value": -17735}]},
+    {"type": "allocation", "title": "持仓市值分布", "currency": "CNY", "estimated": true,
+     "note": "不含现金", "items": [{"label": "A股", "value": 63453}]},
+    {"type": "concentration", "title": "仓位集中度", "unit": "%", "note": "前6大+其他",
+     "items": [{"label": "某持仓", "value": 21.0}, {"label": "其他", "value": 28.7}]}
+  ],
+  "blocks": ["…旧版全部区块，折进第三层…"],
+  "sources": ["…"]
+}
+```
+
+### brief 字段要点（v2.11.2）
+
+- **字数预算**（默认展示正文，不含折叠详情与页脚）：盘前 600–900、午间 200–400、盘后 1200–2000。
+  压字数只能把细节留在 `blocks`，不能删证据/删卡片。
+- `pnl`：`estimated` 必填；`scope`（统计范围）、`currency`（币种）、`basis`（计算依据+费用处理，跨市场须写汇率/折算）必填；
+  `pct` 需要 `cost_basis`（成本基数）才能通过"盈亏比例 vs 成本"校验；`items` 为分项贡献，合计必须等于 `amount`
+  （允许分项取整误差，见门禁容差）。
+- `freshness`：每条必须带 `kind`（`holdings`/`market`/`nav`/`other`）与 `date`（ISO 日期）；必须同时有持仓档案与行情/净值；
+  持仓档案日期早于报告日期时 `stale` 必须为 `true`。
+- `attention`：`level` 用 high/med/info；没有就 `[]`；与 `max_risk` 不要重复同一风险。
+- `changes`：只写改变此前判断的事；没有就 `[]` → 输出「本时段无重要变化」。
+- `focus`：**五要素必填**：`change`（变化）、`why`（为何值得关注）、`basis`（判断依据）、
+  `condition`（条件及应对方案）、`reassess`（重新评估信号）；缺项会被门禁拦。
+- `report_time`：报告时点 `YYYY-MM-DD HH:MM`（必须含时刻），日期须等于报告日期（缺省按 pre 09:00 / noon 12:00 / post 18:00）。
+- `triggers`：**状态必须用枚举 + 时间门控，禁止自然语言子串判断**：
+  - 时间门控（按完整时刻）：报告时点 < `effective_from` → 必须为 `not_active`（未生效）；已生效但 `data_as_of`
+    < `effective_from` → `data_insufficient`（数据不足，前收仅参考、距目标未知）；**`data_as_of` 晚于 `report_time`
+    （未来行情）→ 报告门与证据检查均拒绝，渲染不判定满足/不满足**；`effective_from`/`data_as_of` 同样必须含时刻；
+  - `status`：`met` 已满足 / `not_met` 未满足 / `unknown` 未知 / `not_active` 未生效 / `data_insufficient` 数据不足；
+  - `current_met` 由 `current/target/direction` 机械推出，`met/not_met` 必须与数值一致；
+  - `session_touched`：`true/false/null`（时段内是否曾触及价格；`null` 显示「未知」，不得由"当前未满足"推断没触及）；
+  - `order_status`：`conditional_plan` 计划未确认 / `submitted` 已提交 / `not_submitted` 确认未下单 / `unknown` 未知；
+    **无成交回传不得写 `not_submitted`**（不能推断没下单）；
+  - `fill_status`：`no_record` 无回传 / `partial` 部分成交 / `filled` 已成交 / `unknown` 未知；
+  - `effective_from`、`data_as_of`：条件生效时间与数据截至时间，必填；
+  - `ticker`（可选）：填了会与证据文件 `price_last` 做交叉核对；
+  - 不再有默认"现价/目标价"进度条；渲染器直接展示距目标金额与百分比（`above` 正数、`below` 负数）。
+- `trade_mode`：默认 `no_fill`（无成交回传）。**禁止**"卖对了/买对了/实际获利/真实成交"等无限定表述，
+  也禁止"单子从没真正进券商/没有下单/未成交/无美股成交/已执行完毕/未成交，正确/不动正确/纪律保持"
+  等无券商凭证的确定性成交或正确结论；**并禁止正向确定性成交/委托断言**：已成交、今日已卖出 N 股、已全部成交、
+  卖出成功、已下单、已委托、已提交委托、委托已提交、条件单已成交等（三层通用）；也禁止仅凭正文声称
+  「用户已手动确认成交」；按分句（含逗号）核对，条件/条件单不当作假设；仅单句内含模拟/假设/若/未知/
+  无法确认/待手动确认等限定可放行，免责声明不豁免；无回传连续交易日必须写「按工作日估算」；违者报告门 FAIL。
+- `manual_feedback`（v2.11.4）：本人手动反馈记录列表，无反馈填 `[]`（页面展示待手动确认/未知）。
+  每条需 `name` 或 `ticker`、`side`（buy/sell）、`qty>0`、`price>0`、`time`（YYYY-MM-DD HH:MM，不得晚于报告时点）、
+  `status`（filled/partial/submitted）、`confirmed: true`，可选 `note`。仅有效记录可作为实际成交/委托表述依据；
+  `trade_mode: "actual"` 必须有 filled/partial 记录，不得仅凭正文声称本人确认。
+  报告中实际交易优先由这些结构化记录渲染；正文成交/委托断言须逐笔匹配同一记录（标的/方向/数量/价格/状态），
+  多记录不得拼接、委托不能当成交、部分成交不能写全部成交，无法唯一核实会被拦。
+- `headline`：结论式标题；标题里的数字必须能在其他数据事实中核对，"亏/盈 X 元"必须与 `pnl.amount` 一致。
+
+### charts 字段
+
+见 `references/report-v211.md` 第 3 节。支持 `pnl_contrib` / `allocation` / `concentration` /
+`trigger_progress`；数值必须来自证据或按明确口径机械计算，**数据不足时该图不画 SVG，
+渲染 `.chart-empty` 并写明 `empty_reason`**；禁止补 0、禁止编造。
+`concentration` 的「其他」不参与最大单一持仓评选；标注"前 N 大"时真实条目数必须等于 N（前 N 大按实际数量生成）。
+午间可不填 `charts`（或 `[]`）。
+
+### 隐藏 facts 与三方一致性门禁（v2.11.2）
+
+渲染器在 HTML 内写入 `<template id="v211-facts" data-json="…">`（含 `report_time`）供门禁复算；
+`gate_check.check_v211_content()` 同时核对**可见文本、展示属性与 facts 三方一致**：首屏盈亏/比例/成本、
+分项贡献合计、集中度合计、每张图每个条目的可见标签与数值（含集中度最大项/「其他」条目）、触发枚举与数值、
+时间门控（未生效/数据不足）、可见状态胶囊、当前/目标、时段触及、距目标金额与百分比、委托/成交状态、
+生效/截至时间、触发行说明、数据新鲜度日期与陈旧标记、标题数字与盈亏表述、重点持仓五要素，
+以及三层文案的可信度措辞（含正向成交/委托断言与工作日估算口径）。只改可见文字（保留 facts 与属性不变）同样会被拦；
+`check_v211_evidence()` 同步拒绝未来行情（data_as_of > report_time）、无凭证正向断言与无效/缺失手动反馈记录。
+
+### 版式切换 / 回滚
+
+- `render_report.py --layout auto`：`schema` 以 `2.11` 开头走新版，否则走旧版 v2.10。
+- `run_daily.py report ... --layout legacy`：强制旧版 Brief 版式（回滚）。
+- 旧版数据（无 `schema`）继续走 `assets/style.css`，行为不变。
+
+---
+
+## 旧版结构（v2.4–v2.10，仍适用于 `--layout legacy` 与第三层 `blocks`）
 
 ## 顶层结构
 

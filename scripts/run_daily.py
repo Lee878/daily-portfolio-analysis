@@ -249,7 +249,9 @@ def _inject_version_footer(html: Path, coverage: float, status: str = "PASS"):
     text = html.read_text(encoding="utf-8")
     text = re.sub(r'<footer id="daily-version-footer">.*?</footer>', "", text, flags=re.S)
     version, build = engine_version_info()
-    gate_txt = "双门禁 PASS" if status == "PASS" else "报告门未过·降级交付"
+    # v2.11：PASS 只代表证据与引用合规，不允许被读成"投资判断正确"
+    gate_txt = ("双门禁 PASS（仅代表数据与引用合规，不代表投资判断正确）"
+                if status == "PASS" else "报告门未过·降级交付")
     footer = (
         '<footer id="daily-version-footer" style="margin:18px 0 6px;padding-top:12px;'
         'border-top:1px solid var(--rule);text-align:center;font-size:11px;color:var(--ink3);'
@@ -518,6 +520,7 @@ def do_report(args):
              "--data", str(data_path), "--out", str(out_html),
              "--date", args.date, "--session", args.session,
              "--recon-out", str(recon_out),
+             "--layout", getattr(args, "layout", "auto") or "auto",
              "--evidence-dir", str(report_root.resolve() / "evidence")],
             cwd=str(SCRIPT_DIR)).returncode
         if rc != 0 or not out_html.exists():
@@ -652,6 +655,8 @@ def main():
             p.add_argument("--builder", help="当天报告生成脚本路径（兼容旧模式）")
             p.add_argument("--data", help="紧凑卡片数据JSON，走通用渲染器 render_report.py")
             p.add_argument("--html", help="产物 HTML 路径（默认按命名规则）")
+            p.add_argument("--layout", choices=["auto", "legacy", "v211"], default="auto",
+                           help="版式切换：auto 按 data.json schema；legacy 回滚 v2.10；v211 强制新版")
             p.add_argument("--notify-summary", default="",
                            help="推送到手机的一句话摘要（今日动作/到价提醒，≤2 句）")
     args = ap.parse_args()

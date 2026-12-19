@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import v211_rules as v211  # noqa: E402
 import json
 import re
 import sys
@@ -802,6 +803,96 @@ def _slice_sections(text, holdings):
     return sections
 
 
+def check_v211_content(text):
+    """v2.11 版式专属校验：可信度、渐进式结构与核心数字一致性。
+
+    只对带 dpa-layout=v211 标记的产物生效；旧版报告零影响。
+    不放松任何既有门禁，只新增约束。核心数字校验依赖渲染器写入的隐藏 facts JSON，
+    由 v211_rules.validate_v211_html 重新计算并核对展示值。
+    """
+    problems = []
+    if not re.search(r'<meta name="dpa-layout" content="v211"', text):
+        return problems
+    if not re.search(r"不代表投资判断正确", text):
+        problems.append("v2.11 报告缺少「门禁只校验证据与引用合规，不代表投资判断正确」声明")
+    if 'class="pnl-card"' not in text:
+        problems.append("v2.11 报告缺少首屏组合盈亏卡（pnl-card）")
+    if 'class="trust-note"' not in text:
+        problems.append("v2.11 报告缺少首屏可信度说明（trust-note）")
+    if 'id="full-research"' not in text:
+        problems.append("v2.11 报告缺少折叠的「完整研究资料」区域（id=full-research）")
+    if 'id="ev-toggle"' not in text:
+        problems.append("v2.11 报告缺少证据编号交互开关（id=ev-toggle）")
+    if not re.search(r"统计范围", text):
+        problems.append("v2.11 组合盈亏缺少统计范围说明")
+    if not re.search(r"币种", text):
+        problems.append("v2.11 组合盈亏缺少币种说明")
+    if "持仓档案" not in text:
+        problems.append("v2.11 报告缺少持仓档案日期的区分标注")
+    if not re.search(r"行情数据|行情日期|收盘|快照|净值", text):
+        problems.append("v2.11 报告缺少行情数据日期的区分标注")
+    problems.extend(v211.validate_v211_html(text))
+    # 去重保序
+    seen = set()
+    uniq = []
+    for p in problems:
+        if p not in seen:
+            seen.add(p)
+            uniq.append(p)
+    return uniq
+
+
+def check_v211_evidence(text, ev_dir, date, session):
+    """v2.11.3：证据门交叉核对——触发现价与证据行情、完整时刻未来行情、无凭证成交断言。"""
+    if not re.search(r'<meta name="dpa-layout" content="v211"', text):
+        return []
+    problems = []
+    ex = v211.extract_html(text)
+    facts = ex.get("facts") or {}
+    report_time_raw = str(facts.get("report_time") or (ex.get("body") or {}).get("data-report-time") or "").strip()
+    rt = v211._parse_dt(report_time_raw)
+    if not rt:
+        problems.append("证据校验：报告缺少有效的报告时点 report_time（需 YYYY-MM-DD HH:MM）")
+    for t in facts.get("triggers", []) or []:
+        if not isinstance(t, dict):
+            continue
+        name = t.get("name") or t.get("ticker") or "触发条件"
+        da = v211._parse_dt(t.get("data_as_of"))
+        if rt and da and da > rt:
+            problems.append(
+                f"[{name}] 证据/触发数据截至时间 {t.get('data_as_of')} 晚于报告时点 {report_time_raw}（未来行情，拒绝）")
+        ticker = str(t.get("ticker") or "").strip()
+        cur = v211._num(t.get("current"))
+        if not ticker or cur is None:
+            continue
+        f = Path(ev_dir) / f"{date}_{session}_{safe_name(ticker)}.json"
+        if not f.exists():
+            continue
+        try:
+            ev = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        price = next((p.get("value") for p in ev.get("data_points", [])
+                      if p.get("field") == "price_last" and p.get("status") == "verified"), None)
+        if price is None:
+            continue
+        try:
+            price = float(price)
+        except (TypeError, ValueError):
+            continue
+        if abs(price - cur) > max(abs(price) * 0.005, 0.01):
+            problems.append(
+                f"[{t.get('name', ticker)}] 触发条件现价 {cur:g} 与证据行情 {price:g} 不一致")
+    problems.extend(v211.manual_feedback_problems(facts, report_time_raw))
+    problems.extend(v211.validate_wording(text, facts))
+    seen, uniq = set(), []
+    for p in problems:
+        if p not in seen:
+            seen.add(p)
+            uniq.append(p)
+    return uniq
+
+
 def check_report(report_root, date, session, holdings, report_file,
                  combo_coverage_override=None, closed=None):
     problems, warnings_out = [], []
@@ -1030,6 +1121,9 @@ def check_report(report_root, date, session, holdings, report_file,
                 f"报告包含已清仓标的「{c['name']}」的独立卡片/章节（命中 {hit}）："
                 f"已卖出标的不得生成持仓卡片，最多在跨报告对账里用一句话说明，"
                 f"请删除该卡片（持仓表中它应以 ~~~~删除线 或'已清仓'标注）")
+
+    problems.extend(check_v211_content(text))
+    problems.extend(check_v211_evidence(text, ev_dir, date, session))
 
     # 覆盖率横幅
     if combo is not None:
