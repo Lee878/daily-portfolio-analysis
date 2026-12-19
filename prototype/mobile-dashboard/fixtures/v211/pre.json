@@ -17,7 +17,7 @@
     "generated_at": "2026-12-18 09:06:02"
   },
   "brief": {
-    "headline": "隔夜情绪偏暖但不追高：盘前累计浮亏 4,100 元，先验证三条条件线",
+    "headline": "隔夜情绪偏暖但不追高：盘前累计浮亏 4,100 元，先验证条件线",
     "session_label": "盘前",
     "report_time": "2026-12-18 09:05",
     "pnl": {
@@ -30,25 +30,65 @@
       "estimated": true,
       "basis": "按虚构档案与隔夜估算；HKD/CNY 0.92、USD/CNY 7.10；未计费用",
       "items": [
-        { "label": "星海铜业", "value": -3150 },
-        { "label": "云杉精密", "value": 1450 },
-        { "label": "北辰光能", "value": -2100 },
-        { "label": "白鹭软件", "value": 860 },
-        { "label": "极光生物", "value": -1780 },
-        { "label": "远帆物流", "value": 620 }
+        {
+          "label": "星海铜业",
+          "value": -3150
+        },
+        {
+          "label": "云杉精密",
+          "value": 1450
+        },
+        {
+          "label": "北辰光能",
+          "value": -2100
+        },
+        {
+          "label": "白鹭软件",
+          "value": 860
+        },
+        {
+          "label": "极光生物",
+          "value": -1780
+        },
+        {
+          "label": "远帆物流",
+          "value": 620
+        }
       ]
     },
     "attention": [
-      { "level": "high", "label": "条件计划", "text": "星海铜业 18.80 元、云杉精密 44.00 元为上方条件线；盘前未生效，触达后仍需本人手动确认。" },
-      { "level": "info", "label": "档案日期", "text": "虚构持仓档案日期 2026-11-30，早于报告日期，属非实时，下单前需核对。" }
+      {
+        "level": "high",
+        "label": "条件计划",
+        "text": "星海铜业 18.80 元、云杉精密 44.00 元为上方条件线；盘前未生效，触达后仍需本人手动确认。"
+      },
+      {
+        "level": "info",
+        "label": "档案日期",
+        "text": "虚构持仓档案日期 2026-11-30，早于报告日期，属非实时，下单前需核对。"
+      }
     ],
     "max_risk": {
       "title": "集中度 + 档案未回传",
       "text": "虚构组合前两大负贡献集中于星海铜业与北辰光能；档案股数非实时，不据此推断真实成交。"
     },
     "freshness": [
-      { "label": "持仓档案", "value": "2026-11-30", "kind": "holdings", "date": "2026-11-30", "stale": true, "note": "虚构档案，非实时" },
-      { "label": "A/港股行情", "value": "2026-12-17 收盘", "kind": "market", "date": "2026-12-17", "as_of_time": "15:00", "stale": false }
+      {
+        "label": "持仓档案",
+        "value": "2026-11-30",
+        "kind": "holdings",
+        "date": "2026-11-30",
+        "stale": true,
+        "note": "虚构档案，非实时"
+      },
+      {
+        "label": "A/港股行情",
+        "value": "2026-12-17 收盘",
+        "kind": "market",
+        "date": "2026-12-17",
+        "as_of_time": "15:00",
+        "stale": false
+      }
     ],
     "trade_mode": "no_fill",
     "manual_feedback": [],
@@ -124,12 +164,30 @@
       "estimated": true,
       "note": "虚构盘前估算，未计费用",
       "items": [
-        { "label": "星海铜业", "value": -3150 },
-        { "label": "云杉精密", "value": 1450 },
-        { "label": "北辰光能", "value": -2100 },
-        { "label": "白鹭软件", "value": 860 },
-        { "label": "极光生物", "value": -1780 },
-        { "label": "远帆物流", "value": 620 }
+        {
+          "label": "星海铜业",
+          "value": -3150
+        },
+        {
+          "label": "云杉精密",
+          "value": 1450
+        },
+        {
+          "label": "北辰光能",
+          "value": -2100
+        },
+        {
+          "label": "白鹭软件",
+          "value": 860
+        },
+        {
+          "label": "极光生物",
+          "value": -1780
+        },
+        {
+          "label": "远帆物流",
+          "value": 620
+        }
       ]
     }
   ],

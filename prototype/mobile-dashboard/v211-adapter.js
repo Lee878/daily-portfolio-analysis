@@ -260,6 +260,20 @@
       });
     }
 
+    // 标题与明细一致性：标题若写到“N 条/个条件（线）”，必须与 brief.triggers 实际条数一致；不补造条件
+    if (isNonEmptyStr(brief.headline) && Array.isArray(brief.triggers)) {
+      var cnNum = { '一': 1, '二': 2, '两': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10 };
+      var cntRe = /(\d+|[一二两三四五六七八九十]+)\s*(?:条(?:关键)?条件线?|个条件)/g;
+      var mm;
+      while ((mm = cntRe.exec(String(brief.headline))) !== null) {
+        var raw = mm[1];
+        var n = /^\d+$/.test(raw) ? Number(raw) : (cnNum[raw] || NaN);
+        if (isFinite(n) && n !== brief.triggers.length) {
+          problems.push('brief.headline 提到 ' + raw + ' 条条件，但 brief.triggers 实际为 ' + brief.triggers.length + ' 条（标题与明细不一致，不补造条件）');
+        }
+      }
+    }
+
     var nextWatch = Array.isArray(brief.next_watch) ? clone(brief.next_watch) : [];
     if (!Array.isArray(brief.next_watch)) missing_fields.push('brief.next_watch（未提供下一步观察）');
     var attention = Array.isArray(brief.attention) ? clone(brief.attention) : [];

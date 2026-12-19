@@ -205,4 +205,30 @@ test('正确日期配旧行情通过适配并触发过期与持仓非实时标�
   assert.ok(st.holdings_reason.includes('非实时'));
 });
 
+test('REVIEW-M1-B：盘前标题不写死条件数量，标题与 triggers 条数一致性检查', () => {
+  const pre = load('pre');
+  assert.strictEqual(pre.brief.triggers.length, 2);
+  assert.ok(!pre.brief.headline.includes('三条'), '标题不应写死三条条件');
+  const okRes = Adapter.mapV211(pre);
+  assert.strictEqual(okRes.ok, true, okRes.problems.join('；'));
+  assert.ok(okRes.report.payload.headline.indexOf('先验证条件线') >= 0);
+
+  const mismatch = load('pre');
+  mismatch.brief.headline = '盘前先验证三条条件线';
+  let r = Adapter.mapV211(mismatch);
+  assert.strictEqual(r.ok, false, '标题写三条但实际两条应拒绝');
+  assert.ok(r.problems.some((x) => x.includes('标题与明细不一致')), r.problems.join('；'));
+
+  const mismatchNum = load('post');
+  mismatchNum.brief.headline = '盘后复盘 5 条条件线';
+  r = Adapter.mapV211(mismatchNum);
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.problems.some((x) => x.includes('标题与明细不一致')), r.problems.join('；'));
+
+  const matched = load('pre');
+  matched.brief.headline = '盘前先验证两条条件线';
+  r = Adapter.mapV211(matched);
+  assert.strictEqual(r.ok, true, r.problems.join('；'));
+});
+
 console.log('\n' + passed + ' 项适配器回归测试通过');
