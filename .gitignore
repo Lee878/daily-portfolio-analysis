@@ -68,3 +68,7 @@ desktop.ini
 /docs/ui-preview/local-integration/
 /prototype/mobile-dashboard/local/runtime*/
 /prototype/mobile-dashboard/local/**/state.json
+
+# ===== v2.12 候选本地回放证据（本机截图/隔离产物，不入公开快照） =====
+/docs/ui-preview/v212-replay/
+/candidate/v2.12/out/

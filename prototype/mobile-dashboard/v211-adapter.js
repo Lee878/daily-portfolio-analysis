@@ -66,10 +66,14 @@
       problems.push('只接受虚构演示夹具（fixture.demo 必须为 true）');
     }
     var ver = isObj(fixture) ? fixture.verification : null;
-    if (!isObj(ver) || ver.mode !== 'simulated-local') {
-      problems.push('本地只读适配仅接受 fixture.verification.mode = simulated-local 的模拟校验声明');
+    var simMode = isObj(ver) && ver.mode === 'simulated-local';
+    var formalMode = isObj(ver) && ver.mode === 'formal-isolated';
+    if (!simMode && !formalMode) {
+      problems.push('本地只读适配仅接受 fixture.verification.mode = simulated-local（模拟声明）或 formal-isolated（隔离副本正式双门回放）的校验声明');
     } else if (ver.evidence_gate !== 'passed' || ver.report_gate !== 'passed') {
       problems.push('夹具声明的模拟双门禁未全部通过（适配器不降级、不改写为通过）');
+    } else if (formalMode && (!isNonEmptyStr(ver.signature) || !/^PASS date=/.test(String(ver.signature)))) {
+      problems.push('formal-isolated 必须提供回读核对过的 daily-gate PASS 签名信息（不伪造 PASS）');
     }
 
     var brief = input.brief;
@@ -346,17 +350,33 @@
       source: {
         adapter: 'v211-readonly-adapter@1',
         schema: String(input.schema),
-        simulated_gates: true,
+        simulated_gates: simMode,
+        formal_replay: formalMode,
+        daily_gate_signature: formalMode ? String(ver.signature) : null,
+        artifact_sha256: formalMode ? String(ver.artifact_sha256 || '') : null,
         production_signature: false,
-        gate_source: 'fixture-declared simulated-local（非生产门禁输出、非签名）',
-        verified_scope: [
+        gate_source: formalMode
+          ? 'formal run_daily report 双门 PASS（本地隔离副本、纯虚构证据/配置；daily-gate 签名与产物哈希经回读核对，非生产部署）'
+          : 'fixture-declared simulated-local（非生产门禁输出、非签名）',
+        verified_scope: formalMode ? [
+          '隔离副本内正式证据门 check_evidence（完整虚构证据/配置，覆盖率 100%）',
+          '隔离副本内正式报告门 check_report / check_v211_content / check_v211_evidence',
+          'daily-gate PASS 签名回读与产物 sha256 记录（仅隔离虚构副本，非生产部署）',
+          '2.11 字段到看板字段的只读映射与必填检查',
+          '时间格式/日历日期/秒级边界及金额/比例/分项一致性（复用 core.js validateReport）'
+        ] : [
           '2.11 字段到看板字段的只读映射与必填检查',
           '时间格式/日历日期/秒级边界（复用 core.js）',
           '金额/比例/分项合计与成本一致性（复用 core.js validateReport）',
           '触发状态枚举与时间字段结构检查',
           '缺字段拒绝与缺失清单（不补 0、不编造时间）'
         ],
-        not_verified: [
+        not_verified: formalMode ? [
+          '真实数据、真实持仓与真实证据来源（本轮仅纯虚构样例）',
+          '生产环境部署、外网入口、实际定时任务与通知推送（已强制禁通知）',
+          '连续两个工作日六次只读对照（记录模板已备，未运行）',
+          '旧版报告缺少结构化字段/精确时刻，见 missing_fields 与限制说明'
+        ] : [
           '生产证据门 check_v211_evidence（证据文件/手动反馈逐笔核对）',
           '生产报告门 check_v211_content 与 HTML facts/可见文本/属性三方一致',
           'daily-gate 签名与报告文件完整性',

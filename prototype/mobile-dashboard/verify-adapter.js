@@ -231,4 +231,42 @@ test('REVIEW-M1-B：盘前标题不写死条件数量，标题与 triggers 条�
   assert.strictEqual(r.ok, true, r.problems.join('；'));
 });
 
+test('隔离副本正式双门回放声明可用，缺签名或门禁未过一律拒绝', () => {
+  const base = load('post');
+  base.fixture = {
+    demo: true,
+    verification: {
+      mode: 'formal-isolated',
+      evidence_gate: 'passed',
+      report_gate: 'passed',
+      signature: 'PASS date=2026-12-18 session=post evidence=PASS report=PASS coverage=100.0%',
+      artifact_sha256: 'a'.repeat(64),
+      isolated_fictional: true
+    }
+  };
+  const okRes = Adapter.mapV211(base);
+  assert.strictEqual(okRes.ok, true, okRes.problems.join('；'));
+  const src = okRes.report.source;
+  assert.strictEqual(src.simulated_gates, false);
+  assert.strictEqual(src.formal_replay, true);
+  assert.ok(src.daily_gate_signature.startsWith('PASS date='));
+  assert.strictEqual(src.artifact_sha256, 'a'.repeat(64));
+  assert.strictEqual(src.production_signature, false, '隔离副本不代表生产部署签名');
+  assert.ok(src.verified_scope.some((x) => x.includes('正式证据门')));
+  assert.ok(src.not_verified.some((x) => x.includes('真实数据')));
+  assert.strictEqual(Core.validateReport(okRes.report).ok, true);
+
+  const noSig = JSON.parse(JSON.stringify(base));
+  delete noSig.fixture.verification.signature;
+  let r = Adapter.mapV211(noSig);
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.problems.some((x) => x.includes('daily-gate PASS 签名')), r.problems.join('；'));
+
+  const failGate = JSON.parse(JSON.stringify(base));
+  failGate.fixture.verification.evidence_gate = 'failed';
+  r = Adapter.mapV211(failGate);
+  assert.strictEqual(r.ok, false);
+  assert.ok(r.problems.some((x) => x.includes('双门禁未全部通过')), r.problems.join('；'));
+});
+
 console.log('\n' + passed + ' 项适配器回归测试通过');

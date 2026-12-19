@@ -189,7 +189,9 @@
     var p = report.payload;
     var neg = p.amount < 0;
     var pctTxt = typeof p.pct === 'number' ? ((p.pct > 0 ? '+' : '') + p.pct.toFixed(2) + '%') : '';
-    var simBadge = (report.source && report.source.adapter) ? ' ' + badge('模拟门禁', 'warn') : '';
+    var src = report.source || {};
+    var simBadge = src.formal_replay ? ' ' + badge('正式双门 PASS · 隔离回放', 'warn')
+      : (src.adapter ? ' ' + badge('模拟门禁', 'warn') : '');
     return '<section class="hero-card" aria-label="核心数字与结论">' +
       '<div class="hero-topline">' +
         '<div class="hero-label">' + esc(p.heroLabel || '估算盈亏') + ' ' + badge(p.estimated === false ? '非估算' : '估算', '') + simBadge + badge(report.currency, '') + '</div>' +
@@ -243,9 +245,9 @@
     }).join('');
   }
 
-  function conditionsCard(report) {
+  function triggerListHtml(report) {
     var v = report.payload.v211 || {};
-    var list = (v.triggers || []).map(function (t) {
+    return (v.triggers || []).map(function (t) {
       var statusTxt = STATUS_LABEL[t.status] || t.status || '未知';
       var orderTxt = ORDER_LABEL[t.order_status] || t.order_status || '未知';
       var fillTxt = FILL_LABEL[t.fill_status] || t.fill_status || '未知';
@@ -256,9 +258,17 @@
         '<div class="cond-meta">委托 ' + esc(orderTxt) + ' · 成交 ' + esc(fillTxt) + ' · 生效 ' + esc(t.effective_from || '—') + ' · 数据截至 ' + esc(t.data_as_of || '—') + '</div>' +
       '</div>';
     }).join('') || '<div class="muted small">未提供条件触发（不编造）。</div>';
+  }
+  function conditionsCard(report) {
+    var v = report.payload.v211 || {};
     return '<section class="card reading-first" id="pre-conditions"><h2>今天先看什么 · 条件与影响</h2>' +
       '<div class="sub">先列条件状态与受影响持仓；缺当前价显示“—/未提供”，不按 0 推断</div>' +
-      list + '<div class="divider"></div>' + focusHtml(v.focus) + '</section>';
+      triggerListHtml(report) + '<div class="divider"></div>' + focusHtml(v.focus) + '</section>';
+  }
+  function triggersOnlyCard(report, id) {
+    return '<section class="card" id="' + id + '"><h2>条件状态</h2>' +
+      '<div class="sub">逐条列出条件名称、当前/参考价、状态与委托/成交口径；缺字段显示“—/未知”，不推断成交。</div>' +
+      triggerListHtml(report) + '</section>';
   }
 
   function keyLevelsCard(report) {
@@ -370,6 +380,18 @@
     var unverified = (src.not_verified || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
     var missing = (src.missing_fields || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
     var warns = (src.warnings || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('');
+    if (src.formal_replay) {
+      return '<details class="tech-details" id="tech-details"><summary>技术校验与正式双门回放详情（隔离副本 · 纯虚构证据）</summary>' +
+        '<div class="tech-body">' +
+          '<div class="small">' + esc(src.adapter || 'v211-adapter') + ' · schema ' + esc(src.schema || '—') + ' · 门禁来源：' + esc(src.gate_source || '—') + '</div>' +
+          '<div class="small" style="margin-top:6px" id="formal-gate-signature"><b>daily-gate 回读：</b>' + esc(src.daily_gate_signature || '—') + '</div>' +
+          '<div class="small" style="margin-top:4px"><b>产物 sha256：</b>' + esc(src.artifact_sha256 || '—') + '</div>' +
+          '<div class="small" style="margin-top:6px"><b>已验证（隔离副本可复验）：</b></div><ul class="missing-list">' + verified + '</ul>' +
+          '<div class="small" style="margin-top:6px"><b>未验证/未接入：</b></div><ul class="missing-list">' + unverified + '</ul>' +
+          (missing ? '<div class="small" style="margin-top:6px"><b>缺失字段（未编造、未补 0）：</b></div><ul class="missing-list">' + missing + '</ul>' : '') +
+          (warns ? '<div class="small" style="margin-top:6px"><b>提示：</b></div><ul class="missing-list">' + warns + '</ul>' : '') +
+        '</div></details>';
+    }
     return '<details class="tech-details" id="tech-details"><summary>技术校验与只读适配详情（模拟门禁 · 非生产签名）</summary>' +
       '<div class="tech-body">' +
         '<div class="small">' + esc(src.adapter || 'v211-adapter') + ' · schema ' + esc(src.schema || '—') + ' · 门禁来源：' + esc(src.gate_source || '—') + '。未执行生产双门禁与签名验证，不代表真实报告已通过生产门禁。</div>' +
@@ -391,13 +413,14 @@
     return '<div class="layout"><div class="col">' +
       heroHtml(report) + metaHtml(report) + keyLevelsCard(report) +
       '<section class="card" id="noon-contrib"><h2>半日盈亏贡献（相对昨收）</h2><div class="sub">红正绿负，同时标注 +/−；数据来自 brief.pnl.items</div>' + barsHtml(report.payload.items) + '</section>' +
+      triggersOnlyCard(report, 'noon-conditions') +
       '</div><div class="col">' +
       nextWatchCard(report) + attentionCard(report) + freshnessCard(report) + credibilityCard(report) + techDetailsHtml(report) +
     '</div></div>';
   }
   function postBody(report) {
     return '<div class="layout"><div class="col">' +
-      heroHtml(report) + metaHtml(report) + attributionCard(report) + changesCard(report) + nextWatchCard(report) +
+      heroHtml(report) + metaHtml(report) + attributionCard(report) + triggersOnlyCard(report, 'post-conditions') + changesCard(report) + nextWatchCard(report) +
       '</div><div class="col">' +
       '<section class="card"><h2>重点持仓 · 五要素</h2><div class="sub">映射自 brief.focus：变化 / 为何 / 依据 / 条件 / 重评</div>' + focusHtml((report.payload.v211 || {}).focus) + '</section>' +
       attentionCard(report) + freshnessCard(report) + credibilityCard(report) + techDetailsHtml(report) +
@@ -498,6 +521,11 @@
       html = genericBody(report);
     }
     $('app').innerHTML = html;
+    var pillEl = document.querySelector('.demo-pill');
+    if (pillEl) {
+      pillEl.textContent = (report && report.source && report.source.formal_replay)
+        ? '虚构 · 正式双门回放（隔离）' : '虚构 · 模拟门禁';
+    }
 
     var notices = [];
     if (state.notice && state.notice.text) {

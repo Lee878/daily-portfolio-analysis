@@ -1,0 +1,249 @@
+{
+  "schema": "2.11",
+  "meta": {
+    "h1": "盘前持仓报告 · 2026-10-20 周二（虚构样例）",
+    "title": "v2.12 候选虚构回放样例（盘前）",
+    "coverage": "100",
+    "coverage_note": "虚构覆盖率 100%（全虚构证据与样例，本地离线回放，非真实数据）。",
+    "date": "2026-10-20",
+    "session": "pre"
+  },
+  "regime": "虚构大势：震荡市不追高 [nw-001]，等待条件线确认 [dp-001]。",
+  "stats": [
+    {
+      "k": "虚构指数",
+      "v": "3200.00 +0.41%",
+      "cls": "up"
+    }
+  ],
+  "blocks": [
+    {
+      "kind": "cards",
+      "h2": "虚构持仓｜完整卡片",
+      "cards": [
+        {
+          "type": "us",
+          "name": "星海铜业",
+          "code": "DEMO01 · 1000股 成本28.6 · 现价27.40",
+          "chg": "+0.97%",
+          "act": "1000股按条件线观察",
+          "act_tag": "观察",
+          "concl": "量价共振，持有观察 [dp-002]。",
+          "bull": "虚构铜价上行、净利改善 [nw-002][dp-002]",
+          "bear": "虚构金价回落、连跌三日 [dp-003][nw-003]",
+          "risk": "下方条件参考 27.00 元 [dp-003]",
+          "pos": "虚构站上20日线 [ch-001]",
+          "cons": "分歧在虚构铜价持续性 [nw-002]",
+          "fals": "跌破 27.00 元则按条件计划观察 [dp-001]"
+        },
+        {
+          "type": "us",
+          "name": "云杉精密",
+          "code": "DEMO02 · 500股 成本41.0 · 现价43.50",
+          "chg": "+1.10%",
+          "act": "500股按条件线观察",
+          "act_tag": "观察",
+          "concl": "虚构订单预期改善 [dp-002]。",
+          "bull": "虚构精密加工订单改善 [nw-002]",
+          "bear": "虚构估值偏高 [dp-003]",
+          "risk": "上方条件参考 43.00 元 [dp-003]",
+          "pos": "虚构均线多头 [ch-001]",
+          "cons": "分歧在订单持续性 [nw-002]",
+          "fals": "跌破 40.00 元重估 [dp-001]"
+        }
+      ]
+    },
+    {
+      "kind": "prose",
+      "h2": "虚构组合盈亏与条件",
+      "paras": [
+        "同一输入口径：组合估算浮亏 1,234 元（-3.21%），分项为星海铜业 -1,534 元、云杉精密 +300 元。",
+        "风险条件：星海铜业 27.00 元下方条件减仓（当前 27.40 元未生效，前收仅参考）、云杉精密 43.00 元上方条件减仓（当前 43.50 元未生效，前收仅参考）；均为条件触发 / 模拟测算，非实际成交，无成交回传。",
+        "数据来源：虚构交易所、虚构财联社、虚构路透、虚构行业协会四条示例链接。"
+      ]
+    },
+    {
+      "kind": "warn",
+      "h2": "我不确定的是",
+      "paras": [
+        "虚构样例：汇率口径为估算。"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "label": "虚构交易所",
+      "url": "https://fictional-exchange.example.com/quote/100001"
+    },
+    {
+      "label": "虚构财联社",
+      "url": "https://fictional-wire.example.org/article/200002"
+    },
+    {
+      "label": "虚构路透",
+      "url": "https://fictional-reuters.example.net/story/300003"
+    },
+    {
+      "label": "虚构行业协会",
+      "url": "https://fictional-assoc.example.org/report/400004"
+    }
+  ],
+  "sources_note": "虚构示例数据，无真实行情来源。",
+  "brief": {
+    "headline": "虚构盘前：累计浮亏 1,234 元，先验证条件线",
+    "session_label": "盘前",
+    "report_time": "2026-10-20 08:30",
+    "pnl": {
+      "label": "组合浮动盈亏（虚构估算）",
+      "amount": "-1,234",
+      "pct": "-3.21%",
+      "cost_basis": 38442.4,
+      "currency": "CNY",
+      "scope": "全部在册持仓（虚构档案股数）",
+      "estimated": true,
+      "basis": "10-19 虚构收盘估算；汇率0.92/7.10；未计费用",
+      "items": [
+        {
+          "label": "星海铜业",
+          "value": -1534
+        },
+        {
+          "label": "云杉精密",
+          "value": 300
+        }
+      ]
+    },
+    "attention": [
+      {
+        "level": "high",
+        "label": "条件计划",
+        "text": "星海铜业 27.00 元下方/云杉精密 43.00 元上方条件线；模拟测算，非实际成交。"
+      }
+    ],
+    "max_risk": {
+      "title": "集中度（虚构）",
+      "text": "单一虚构持仓占账户约六成。"
+    },
+    "freshness": [
+      {
+        "label": "持仓档案",
+        "value": "2026-10-10",
+        "kind": "holdings",
+        "date": "2026-10-10",
+        "stale": true,
+        "note": "虚构档案无回传"
+      },
+      {
+        "label": "A股行情",
+        "value": "10-19 虚构收盘",
+        "kind": "market",
+        "date": "2026-10-19",
+        "as_of_time": "15:00",
+        "stale": false
+      }
+    ],
+    "trade_mode": "no_fill",
+    "manual_feedback": [],
+    "trade_note": "虚构样例无实际成交回传：减仓为条件触发或模拟测算，非实际成交。",
+    "changes": [
+      "虚构隔夜外部市场反弹，但内部量能未确认。"
+    ],
+    "focus": [
+      {
+        "name": "星海铜业",
+        "code": "DEMO01",
+        "chg": "+0.97%",
+        "act_tag": "观察",
+        "change": "虚构条件线下移至27.00元",
+        "why": "虚构第一重仓",
+        "basis": "虚构铜价强但集中度高",
+        "condition": "27.00元下方条件减仓500股（模拟）",
+        "reassess": "跌破26.00元重估"
+      }
+    ],
+    "triggers": [
+      {
+        "name": "星海铜业 27.00 元下方条件减仓",
+        "status": "not_active",
+        "current": 27.4,
+        "target": 27.0,
+        "direction": "below",
+        "session_touched": null,
+        "order_status": "conditional_plan",
+        "fill_status": "no_record",
+        "effective_from": "2026-10-20 09:30",
+        "data_as_of": "2026-10-19 15:00",
+        "ticker": "DEMO01"
+      },
+      {
+        "name": "云杉精密 43.00 元上方条件减仓",
+        "status": "not_active",
+        "current": 43.5,
+        "target": 43.0,
+        "direction": "above",
+        "session_touched": null,
+        "order_status": "conditional_plan",
+        "fill_status": "no_record",
+        "effective_from": "2026-10-20 09:30",
+        "data_as_of": "2026-10-19 15:00",
+        "ticker": "DEMO02"
+      }
+    ],
+    "next_watch": [
+      "虚构观察 27.00 元条件线；虚构美股 21:30 开盘。"
+    ]
+  },
+  "charts": [
+    {
+      "type": "pnl_contrib",
+      "title": "虚构持仓盈亏贡献",
+      "currency": "CNY",
+      "unit": "元",
+      "estimated": true,
+      "note": "虚构未计费用",
+      "items": [
+        {
+          "label": "星海铜业",
+          "value": -1534
+        },
+        {
+          "label": "云杉精密",
+          "value": 300
+        }
+      ]
+    },
+    {
+      "type": "allocation",
+      "title": "虚构持仓市值分布",
+      "currency": "CNY",
+      "estimated": true,
+      "note": "虚构估算",
+      "items": [
+        {
+          "label": "A股",
+          "value": 60000
+        },
+        {
+          "label": "港股",
+          "value": 40000
+        }
+      ]
+    },
+    {
+      "type": "concentration",
+      "title": "虚构仓位集中度",
+      "unit": "%",
+      "note": "前2大（虚构）",
+      "items": [
+        {
+          "label": "星海铜业",
+          "value": 60.0
+        },
+        {
+          "label": "云杉精密",
+          "value": 40.0
+        }
+      ]
+    }
+  ]
+}
