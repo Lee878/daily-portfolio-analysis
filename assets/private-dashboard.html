@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>私人投资工作台</title>
+<style>
+:root{color-scheme:light;--paper:#f4f5f1;--ink:#122e32;--card:#fff;--edge:#dfe6e3;--muted:#536c6c;--sea:#076962;--pale:#e1f1eb;--warn:#95500d;--gold:#fff2db;--up:#bc392c;--down:#067450}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--edge);background:var(--card);padding:9px 12px;border-radius:10px;min-width:0}
+button,select,summary{cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.4;cursor:default}
+button:hover,summary:hover{color:var(--sea)}
+button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #5dc9ba}
+[hidden]{display:none!important}
+main{max-width:1080px;margin:auto;padding:18px clamp(14px,3vw,32px) 54px}
+header,.line,.nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{padding:0 0 16px}header b{font-size:18px}header button{font-size:13px;padding:7px 11px}
+.brand{display:inline-flex;align-items:center;gap:9px}
+.mark{display:inline-flex;justify-content:center;align-items:end;gap:3px;width:31px;height:31px;background:#114d49;border-radius:9px;padding-bottom:7px;flex:none}
+.mark i{height:7px;width:3px;border-radius:1px;background:#b5ead6}.mark i:nth-child(2){height:16px}.mark i:nth-child(3){height:12px}
+h1,h2,h3,p{margin:0} h1{font-size:clamp(22px,4.5vw,29px);line-height:1.4;letter-spacing:-.02em}
+h2{font-size:17px;line-height:1.45;margin:0 0 12px}h3{font-size:15px;margin:12px 0 5px}
+small,.muted,footer{color:var(--muted);font-size:13px}
+p+p{margin-top:10px}
+a{color:var(--sea);text-underline-offset:4px}
+#lock{max-width:426px;margin:clamp(36px,14vh,166px) auto 30px;padding:30px;background:var(--card);border-radius:22px;border:1px solid var(--edge);box-shadow:0 16px 50px #1836360a}
+#lock h1{margin:12px 0 7px}#lock input,#lock button{width:100%;margin-top:12px;min-height:48px}#lock label{display:block;margin-top:22px;font-weight:600}
+#lock input{font-size:16px}#lock button,.on{background:var(--sea);color:var(--card);border-color:transparent;font-weight:600}
+#error{color:var(--up);margin:8px 0}
+.nav{flex-wrap:wrap;margin-bottom:14px}.nav select{flex:1;min-width:130px}
+#slots{display:flex;gap:5px}#slots button{font-size:14px;white-space:nowrap;padding:8px 13px}
+.panel,details.group{background:var(--card);border:1px solid var(--edge);padding:17px;border-radius:16px;margin-bottom:13px;min-width:0}
+.hero{position:relative;overflow:hidden;background:linear-gradient(125deg,#0e353b,#125d53);border:0;color:#fff;padding:22px}
+.hero:after{content:"";position:absolute;right:-95px;top:-120px;border-radius:50%;width:230px;height:230px;border:1px solid #9ce6ca24;box-shadow:0 0 0 23px #96dbc70a,0 0 0 48px #96dbc70a;pointer-events:none}
+.hero .meta{font-size:13px;color:#b8e9d8;margin-bottom:12px}
+.hero small{display:block;margin-top:12px;color:#d4ebe7}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;align-items:start}
+.metric{font-size:25px;font-weight:680;letter-spacing:-.025em}
+.pill{display:inline-block;background:var(--pale);color:var(--sea);border-radius:7px;padding:3px 8px;font-size:12px}
+.warning{background:var(--gold);color:var(--warn);padding:10px 13px;border-radius:10px;margin:0 0 13px;font-size:14px}
+.summary{font-size:14px;line-height:1.6}
+.row{padding:10px 0;border-top:1px solid var(--edge);flex-wrap:wrap}
+.row:first-child{border:0;padding-top:0}.row:last-child{padding-bottom:0}
+.up{color:var(--up)}.down{color:var(--down)}
+.num{font-weight:650;white-space:nowrap}
+.mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(113px,1fr));gap:7px}
+.cell{background:var(--paper);border-radius:10px;padding:10px}
+summary{list-style:none;font-weight:600;line-height:1.5;padding-right:20px;position:relative}
+summary:after{position:absolute;right:0;content:"＋";color:var(--muted)}
+summary::-webkit-details-marker{display:none} details[open]>summary:after{content:"−"}
+details[open]>summary{margin-bottom:10px}
+details.stock{border-top:1px solid var(--edge);padding:13px 0}
+details.stock:last-child{padding-bottom:0}
+details.stock p{font-size:14px}.note{color:var(--muted);font-size:13px;margin-top:7px}
+.tag{font-size:13px;color:var(--sea);margin-right:6px;font-weight:600}
+.chipbar{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0 0}
+#history{scroll-margin-top:10px}
+footer{text-align:center;padding-top:10px}
+@media(max-width:680px){.grid{display:block}.hero{padding:17px}.nav select{font-size:16px;padding:7px 5px}#slots button{padding:8px 10px}header b{font-size:16px}.panel,details.group{padding:15px}.mini{grid-template-columns:1fr 1fr}}
+@media(max-width:355px){header{flex-wrap:wrap}.nav select,#slots{width:100%}#slots button{flex:1}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#0e181b;--ink:#e6f0ee;--card:#17272b;--edge:#2f4347;--muted:#adbfbe;--sea:#8cdcc9;--pale:#1d423e;--gold:#423123;--warn:#ffd198;--up:#ff9789;--down:#65dba6}}
+</style>
+</head>
+<body>
+<main>
+<form id="lock" autocomplete="off">
+<span class="mark"><i></i><i></i><i></i></span>
+<h1>私人投资工作台</h1>
+<p class="muted">盘前 · 午间 · 盘后</p>
+<label for="key">个人解锁码</label>
+<input id="key" type="password" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="粘贴电脑上生成的解锁码" required>
+<button type="submit">解锁看板</button>
+<p id="error" role="alert"></p>
+<p class="muted">报告在设备上解密。解锁码不会写入网址，请勿分享。</p>
+</form>
+<section id="desk" hidden>
+<header><b class="brand"><span class="mark"><i></i><i></i><i></i></span>私人投资工作台</b>
+<div><button id="reload">刷新</button> <button id="close">锁定</button></div></header>
+<nav class="nav" id="history"><select id="day" aria-label="历史报告日期"></select><div id="slots"></div></nav>
+<article id="report"></article>
+<footer>按报告时点更新 · 非实时行情<br>条件触发与模拟测算不代表实际成交</footer>
+</section>
+</main>
+<script id="DPA_LOCKED_V1" type="application/octet-stream">__SEALED_REPORTS__</script>
+<script>
+'use strict';
+const $=s=>document.getElementById(s),slots={pre:'盘前',noon:'午间',post:'盘后'};
+const str=v=>v==null?'':String(v).replace(/<\/?(?:b|p|small|em|strong|span|br|i|mark)\b[^>]*>/gi,' ').replace(/\*\*/g,'').trim();
+const esc=v=>str(v).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const arr=v=>Array.isArray(v)?v:[];
+const fmt=v=>typeof v==='number'?v.toLocaleString('zh-CN',{maximumFractionDigits:2}):esc(v);
+const tone=v=>/^\+/.test(str(v))?'up':/^[-−]/.test(str(v))?'down':'';
+const para=(v,label='')=>v?'<p>'+(label?'<span class="tag">'+esc(label)+'</span>':'')+esc(v)+'</p>':'';
+const panel=(title,body)=>body?'<section class="panel"><h2>'+esc(title)+'</h2>'+body+'</section>':'';
+const group=(title,body,open=false)=>body?'<details class="group" '+(open?'open':'')+'><summary>'+esc(title)+'</summary>'+body+'</details>':'';
+const row=(l,r)=>'<div class="row"><span>'+esc(l)+'</span><span class="num '+tone(r)+'">'+fmt(r)+'</span></div>';
+let reports=[],expire,opened=0;
+function card(c){
+ const fields={concl:'结论',pos:'仓位',price:'价格',target:'目标',qty:'数量',stop:'风险线',dist:'距离',bull:'有利',bear:'不利',cons:'共识',risk:'风险',act:'观察条件',fals:'失效条件',note:'说明'};
+ return '<details class="stock"><summary><div class="line"><span>'+esc(c.name)+' <small>'+esc(c.code)+'</small></span><span class="num '+tone(c.chg)+'">'+esc(c.chg)+'</span></div>'+
+ (c.act_tag?'<span class="pill">'+esc(c.act_tag)+'</span>':'')+'</summary>'+Object.entries(fields).map(([k,l])=>para(c[k],l)).join('')+'</details>';
+}
+function block(b){
+ const body=arr(b.paras).map(v=>para(v)).join('')+arr(b.cards).map(card).join('')+
+ arr(b.items).map(o=>'<div class="row">'+arr(o.paras).map(v=>para(v)).join('')+'</div>').join('')+
+ arr(b.rows).map(r=>'<div class="row"><b>'+esc(r.pos)+'</b><span class="pill">'+esc(r.act)+'</span><div style="width:100%">'+esc(r.cond)+'</div></div>').join('');
+ return group(b.h2||({warn:'风险提示',buy:'观察条件',sectors:'板块观察',table:'关键条件'}[b.kind]||'研究详情'),body);
+}
+function source(s){
+ try{const u=new URL(s.url);if(/^https?:$/.test(u.protocol)&&!u.username&&!u.password&&!u.port&&!/^(?:localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[)/.test(u.hostname)&&!/(token|secret|auth|pass|key|sign|session)=/i.test(u.search))
+ return '<p><a target="_blank" rel="noopener noreferrer" href="'+esc(u.href)+'">'+esc(s.label||u.hostname)+' ↗</a></p>'}catch{}
+ return para(s.label||'来源地址不可用');
+}
+function render(r){
+ const latest=reports[0], b=r.brief||{},p=b.pnl||{}, blocks=arr(r.blocks);
+ $('day').value=r.date;
+ $('slots').replaceChildren();
+ for(const [slot,title] of Object.entries(slots)){
+   const t=document.createElement('button'),entry=reports.find(o=>o.date===r.date&&o.slot===slot);
+   t.textContent=title;t.disabled=!entry;t.className=slot===r.slot?'on':'';t.setAttribute('aria-pressed',String(slot===r.slot));t.onclick=()=>render(entry);$('slots').append(t)
+ }
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date());
+ const stocks=blocks.filter(v=>v.kind==='cards'&&arr(v.cards).some(c=>!['wl','advisory'].includes(c.type)));
+ const held=stocks.flatMap(v=>arr(v.cards)).filter(c=>!['wl','advisory'].includes(c.type));
+ const first=blocks.find(o=>/核心|摘要|快报|结论|概览|前瞻/.test(o.h2)&&o.paras?.length);
+ const head=b.headline||r.meta.h1||'市场与组合回顾';
+ let out=(r!==latest?'<button id="back" style="margin-bottom:10px">回到最新报告 ↑</button>':'')+
+ (r.date<today?'<div class="warning">'+(r===latest?'最新可用报告截至 ':'正在查看历史报告 · ')+esc(r.date)+'，非今日行情</div>':'')+
+ '<section class="panel hero"><div class="meta">'+esc(r.date)+' · '+slots[r.slot]+'快报　'+(r===latest?'最新发布':'历史回顾')+'</div><h1>'+esc(head)+'</h1>'+
+ '<small>生成于 '+esc(r.at.slice(0,16).replace('T',' '))+' 北京时间</small></section>';
+ const pnl=p.amount!=null?'<small>'+esc(p.label||'组合盈亏')+' · '+esc(p.currency||'原报告口径')+'</small><div class="metric '+tone(p.amount)+'">'+fmt(p.amount)+'　'+esc(p.pct)+'</div>'+para(p.basis||p.scope):'<p class="muted">本期未提供统一口径的组合盈亏。</p>';
+ out+='<div class="grid">'+panel('资产概览',pnl+'<div class="chipbar"><span class="pill">持仓卡片 '+held.length+' 张</span>'+(p.estimated?'<span class="pill">估算值</span>':'')+'</div>'+
+ (p.cost_basis!=null?row('成本基数',p.cost_basis):'')+arr(p.items).map(x=>row(x.label,x.value)).join(''));
+ const attention=arr(b.attention).map(x=>para(x.text,x.label)).join('')||arr(first?.paras).slice(0,2).map(x=>para(x)).join('')||para(r.meta.sub);
+ const risk=para(b.max_risk?.text,b.max_risk?.title||'风险')+para(b.next_watch,'下一关注点');
+ out+=panel('本期重点','<div class="summary">'+attention+risk+para(b.trade_note||'信号仅供复核，不代表已成交。')+'</div>')+'</div>';
+ const status={met:'已触及',not_met:'未触及',not_active:'未生效',unknown:'待核实'};
+ const triggers=arr(b.triggers).map(t=>'<div class="row"><b>'+esc(t.name)+'</b><span class="pill">'+esc(status[t.status]||t.status)+'</span><div>当前 '+fmt(t.current??'—')+' · 参考 '+fmt(t.target??'—')+'</div><small>'+esc(t.session_note||t.data_as_of)+'</small></div>').join('');
+ out+=group('风险与条件 · 触及不等于成交',triggers,true);
+ out+=panel('市场快照',arr(r.stats).length?'<div class="mini">'+r.stats.map(x=>'<div class="cell"><small>'+esc(x.k)+'</small><div class="num '+tone(x.v)+'">'+esc(x.v)+'</div></div>').join('')+'</div>':'');
+ out+=group('数据时点与口径',arr(b.freshness).map(x=>row(x.label,(x.stale?'较旧 · ':'')+(x.value||x.date||'—'))).join('')+para(r.meta.coverage_note));
+ out+=group('重点变化',arr(b.changes).map(x=>para(x)).join('')+arr(b.focus).map(x=>para(x.change||x.concl,x.name)).join(''));
+ out+='<h2 style="margin-top:20px">持仓与研究</h2>'+stocks.map(block).join('')+blocks.filter(o=>!stocks.includes(o)).map(block).join('');
+ out+=group('来源与说明 · '+arr(r.sources).length,para(r.sources_note)+arr(r.sources).map(source).join(''));
+ $('report').innerHTML=out;
+ if($('back'))$('back').onclick=()=>render(latest);
+ window.scrollTo(0,0);
+}
+function lock(){
+ clearTimeout(expire);reports=[];$('desk').hidden=true;$('report').replaceChildren();$('day').replaceChildren();$('slots').replaceChildren();$('lock').hidden=false;$('key').value='';$('error').textContent='';opened=0;
+}
+$('close').onclick=lock;
+$('reload').onclick=()=>{lock();location.reload()};
+$('day').onchange=()=>render(reports.find(o=>o.date===$('day').value));
+addEventListener('pagehide',lock);
+document.addEventListener('visibilitychange',()=>{if(opened&&Date.now()-opened>=1800000)lock()});
+$('lock').onsubmit=async e=>{
+ e.preventDefault();$('error').textContent='';
+ const secret=$('key').value.trim();$('key').value='';
+ try{
+   const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+   const k=await crypto.subtle.importKey('raw',bytes(secret.replace(/-/g,'+').replace(/_/g,'/')), 'AES-GCM',false,['decrypt']);
+   const raw=bytes($('DPA_LOCKED_V1').textContent.trim());
+   const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12)},k,raw.slice(12));
+   reports=JSON.parse(new TextDecoder().decode(data));
+   $('day').replaceChildren(...Array.from(new Set(reports.map(x=>x.date)),d=>new Option(d,d)));
+   render(reports[0]);$('lock').hidden=true;$('desk').hidden=false;opened=Date.now();expire=setTimeout(lock,1800000);
+ }catch{lock();$('error').textContent=window.isSecureContext?'解锁失败，请核对解锁码或刷新页面。':'请使用 HTTPS 打开看板。'}
+};
+</script>
+</body>
+</html>

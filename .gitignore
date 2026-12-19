@@ -9,6 +9,8 @@
 
 # 每日报告与证据（含成本、账户、历史 HTML）
 /data/
+/docs/SITE-DELIVERY.md
+/assets/workbuddy-prompts/.backup-*/
 
 # 历史归档与迁移包
 /.archive/
@@ -72,3 +74,4 @@ desktop.ini
 # ===== v2.12 候选本地回放证据（本机截图/隔离产物，不入公开快照） =====
 /docs/ui-preview/v212-replay/
 /candidate/v2.12/out/
+/.wbapp_*.genie

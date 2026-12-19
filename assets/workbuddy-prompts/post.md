@@ -72,20 +72,20 @@
    关注库默认**全部深度分析**；确需降级某只，单次运行加 `--brief TICKER`（不要改配置文件）。
 
 4. **出报告 + 报告门**
-   `python "{{REPO_DIR}}/scripts/run_daily.py" report --session post --date <当日> --data <绝对路径>/data.json`
-   （默认 `--layout auto` 按 schema 选 v2.11；排错/回滚可加 `--layout legacy` 用旧版 Brief 版式）
+   `python "{{REPO_DIR}}/scripts/run_daily.py" report --session post --date <当日> --data <绝对路径>/data.json --no-notify`
+   （默认 `--layout auto` 按 schema 选 v2.11；排错/回滚可加 `--layout legacy` 用旧版 Brief 版式。`--no-notify` 为固定参数：本任务不发送 Bark/邮件，原自动推送已取消）
    - 退出码 **12** = 报告门 FAIL，**HTML 保留但降级**（首屏红条 + 签名 `content="DEGRADED …"`）。
      降级产物**可以交付**，但必须照实说明缺口；要拿到 PASS 签名就按 problems 修引用/覆盖率/缺口披露后重跑。
    - 证据门没过（10/11）照样会出报告，签名同样是 `DEGRADED`——不要因为签名不是 PASS 就丢下用户不管。
 
-5. **交付（三层）**
-   - 桌面：`present_files` 打开带签名的 HTML（唯一主交付，无签名禁止交付）。
-   - 手机：**Bark 通知 + App 阅读**（D-01/D-02 已定；邮件通道冻结，不要发邮件）。
-     `run_daily report` **已自动推送**（PASS 与 DEGRADED 都会发），不要再手动跑 `scripts/notify.py`，会重复。
-     想让通知带上人话摘要，就在 report 命令后加 `--notify-summary "今日动作/到价提醒，≤2 句"`。
-     排错或回放时加 `--no-notify` 关掉推送。
-     推送失败不影响本地交付，如实说明原因即可。
-   - 微信：个人微信无开放接口，不自动发；需要时由用户把 HTML 拖进「文件传输助手」。
+5. **交付与手机站点覆盖**
+   - 桌面：`present_files` 打开带签名的完整 v211 HTML（唯一本地主交付，无签名禁止交付）；桌面 HTML 不上传。
+   - 原任务回复：写明本盘核心结论、报告时间、关键数字与风险条件、模拟非成交口径；**不发 Bark、不发邮件、不手动运行 `notify.py`、不调用任何通知工具**。
+   - 站点覆盖仅在正式报告 PASS 后进行：
+     1. 在项目根运行 `python scripts/publish_dashboard.py --session post`。
+     2. 只有退出码为 0、产物新鲜、`{{REPO_DIR}}/data/private-dashboard/site/index.html` 存在且为目录内唯一文件、含 `DPA_LOCKED_V1` 标记，才调用 WorkBuddy 内置「发布为应用 / Sites」：目录严格为 `{{REPO_DIR}}/data/private-dashboard/site/`，`language=static`，按本机 `{{REPO_DIR}}/docs/SITE-DELIVERY.md` 的既有授权、名称、域名和绑定目录覆盖同一应用。缺少配置或授权则停止，不得新建站点。发布后核对原链接与本地文件一致。
+     3. 严禁发布该目录以外的任何文件；严禁读取、复制或上传解锁文件、真实报告、持仓、密钥、项目目录或本机路径。
+     4. 命令失败、退出码非 0、产物不新鲜、缺标记或发布工具失败/无地址时：不重试、不换目录、不新建站点，保留线上旧版，并在原任务回复中说明失败步骤与原因。
    - 存档：`.md` 与 `evidence/*.json` 留在 `data/daily-reports/`，不发送、不删除。
 
 ## 本盘侧重
