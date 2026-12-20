@@ -14,7 +14,7 @@ body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 -apple-sys
 button,input,select{font:inherit;color:inherit;border:1px solid var(--edge);background:var(--card);padding:9px 12px;border-radius:10px;min-width:0}
 button,select,summary{cursor:pointer;touch-action:manipulation}
 button:disabled{opacity:.4;cursor:default}
-button:hover,summary:hover{color:var(--sea)}
+button:not(.on):hover,summary:hover{color:var(--sea)}
 button:focus-visible,select:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #5dc9ba}
 [hidden]{display:none!important}
 main{max-width:1080px;margin:auto;padding:18px clamp(14px,3vw,32px) 54px}
@@ -30,7 +30,7 @@ p+p{margin-top:10px}
 a{color:var(--sea);text-underline-offset:4px}
 #lock{max-width:426px;margin:clamp(36px,14vh,166px) auto 30px;padding:30px;background:var(--card);border-radius:22px;border:1px solid var(--edge);box-shadow:0 16px 50px #1836360a}
 #lock h1{margin:12px 0 7px}#lock input,#lock button{width:100%;margin-top:12px;min-height:48px}#lock label{display:block;margin-top:22px;font-weight:600}
-#lock input{font-size:16px}#lock button,.on{background:var(--sea);color:var(--card);border-color:transparent;font-weight:600}
+#lock input{font-size:16px}#lock button,.on,.chips button.on{background:var(--sea);color:var(--card);border-color:transparent;font-weight:600}
 #error{color:var(--up);margin:8px 0}
 .nav{flex-wrap:wrap;margin-bottom:14px}.nav select{flex:1;min-width:130px}
 #slots{display:flex;gap:5px}#slots button{font-size:14px;white-space:nowrap;padding:8px 13px}
@@ -79,7 +79,11 @@ main{max-width:770px;padding-bottom:106px}
 .lens{border-left:3px solid #567bef;padding-left:12px;margin:14px 0}.lens:last-child{margin-bottom:0}.lens b{display:block;font-size:14px;margin-bottom:3px}
 .news{padding:14px 0;border-bottom:1px solid var(--edge)}.news:last-child{border:none}.news a{text-decoration:none}.news p{font-size:14px;margin:5px 0}.news strong{display:block}.news small{display:block;margin-top:6px}
 .search{width:100%;font-size:16px;margin-bottom:12px}.chips{display:flex;gap:6px;overflow:auto;margin:0 0 13px}.chips button{white-space:nowrap;font-size:13px;flex-shrink:0;padding:7px 11px}.bits{display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr));gap:8px;margin-bottom:12px}.bits div{background:var(--card);border:1px solid var(--edge);padding:10px;border-radius:13px}.bits b{display:block;font-size:17px}
-#report details p{white-space:pre-line}.story{margin:9px 0}.story summary{color:var(--sea);font-size:13px}.story p{margin:7px 0}
+#report details p{white-space:pre-line}.story{margin:9px 0}.story-toggle{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0;border:0;background:none;color:var(--sea);font-size:14px;overflow-anchor:none}
+.story-toggle::after{content:'+';font-size:18px}
+.story-toggle[aria-expanded=true]::after{content:'−'}
+.chips button{-webkit-text-fill-color:currentColor}
+.story p{margin:7px 0}
 @media(max-width:390px){header{flex-wrap:wrap}header b{font-size:15px}.brand{gap:5px}.mark{width:26px;height:28px}header button{font-size:12px;padding:7px}.hero h1{font-size:19px}}
 </style>
 </head>
@@ -144,11 +148,11 @@ const sane=v=>typeof v==='string'||typeof v==='number'?str(v):'';
 const clean=v=>sane(v).replace(/\[(?:dp|nw|ch)-[^\]]+\]/gi,'').replace(/<[^>]+>/g,'').trim();
 const short=(v,n=56)=>{const t=clean(v);return esc(t.length>n?t.slice(0,n)+'…':t)};
 function explain(v){
- const t=clean(v);if(!t)return '';
- const lines=t.split(/(?<=[。！？；])|(?=[②③④⑤⑥⑦⑧⑨])/).filter(Boolean);
- const first=lines.shift()||'';
- const more=first.length>95||lines.length;
- return '<p>'+short(first,95)+'</p>'+(more?'<details class="story"><summary>继续阅读</summary>'+esc(first.slice(95))+lines.map(l=>'<p>'+esc(l)+'</p>').join('')+'</details>':'');
+ const paras=(Array.isArray(v)?v:[v]).map(clean).filter(Boolean);
+ const full=paras.flatMap(p=>p.split(/(?=[②③④⑤⑥⑦⑧⑨])/)).map(p=>'<p>'+esc(p)+'</p>').join('');
+ if(paras.join('').length<=95)return full;
+ const preview=paras[0].split(/(?<=[。！？])/)[0];
+ return '<div class="story"><p>'+short(preview,95)+'</p><div hidden>'+full+'</div><button type="button" class="story-toggle" aria-expanded="false">继续阅读</button></div>';
 }
 const lens=(title,v)=>clean(v)?'<div class="lens"><b>'+title+'</b>'+explain(v)+'</div>':'';
 const paths=['M3 10l9-7 9 7v10h-7v-6h-4v6H3z','M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6','M12 2a10 10 0 1 0 .1 0M16 8l-3 6-6 3 3-6z','M3 4v16h18M7 15l5-6 4 3 5-7','M5 3h14v18H5zM9 8h6M9 12h6M9 16h3'];
@@ -204,7 +208,7 @@ function render(r){
  out+=hero(time,'行业机会雷达','A 股与美股 · 医药、电力、银行、红利及产业链')+(opp.length?opp.map(o=>panel(o.name,'<small>'+esc(o.market)+' · '+esc(o.sector)+' · '+esc(o.date)+'</small>'+lens('发生了什么',o.catalyst)+lens('谁可能受益，为什么',o.chain)+lens('可能看错的地方',o.risk)+lens('下一步验证',o.watch)+link(o))).join(''):empty('本期没有符合要求的机会记录。未收录不代表没有机会。'));
  const wl=all.filter(c=>!held.includes(c));if(wl.length)out+=title('已有关注名单')+tickerList(wl);
  }else if(j===3){
- out+=title('市场与风险')+'<div class="bits">'+bits.join('')+'</div>'+panel('本期判断',explain(rs.summary||brief.headline)+lens('主要风险',brief.max_risk?.text)+arr(brief.attention).map(a=>lens(esc(a.label),a.text)).join(''))+arr(r.blocks).filter(b=>arr(b.paras).length).map(b=>panel(b.h2||'市场分析',arr(b.paras).map(explain).join(''))).join('')+go(4,'查看完整报告与来源');
+ out+=title('市场与风险')+'<div class="bits">'+bits.join('')+'</div>'+panel('本期判断',explain(rs.summary||brief.headline)+lens('主要风险',brief.max_risk?.text)+arr(brief.attention).map(a=>lens(esc(a.label),a.text)).join(''))+arr(r.blocks).filter(b=>arr(b.paras).length).map(b=>panel(b.h2||'市场分析',explain(arr(b.paras)))).join('')+go(4,'查看完整报告与来源');
  }else out=full;
  area.innerHTML=out+dock;
  if($('back'))$('back').onclick=()=>render(reports[0]);
@@ -217,6 +221,15 @@ function render(r){
  }
  area.onclick=e=>{
  const t=e.target.closest('button');if(!t)return;
+ if(t.classList.contains('story-toggle')){
+  const story=t.closest('.story'),open=t.getAttribute('aria-expanded')!=='true';
+  story.firstElementChild.hidden=open;
+  t.previousElementSibling.hidden=!open;
+  t.setAttribute('aria-expanded',String(open));
+  t.textContent=open?'收起':'继续阅读';
+  if(!open&&story.getBoundingClientRect().top<0)story.scrollIntoView({block:'start'});
+  return;
+ }
  if(t.classList.contains('latest'))return render(reports[0]);
  if(t.id==='return'){draw(tab);window.scrollTo(0,lastPos);return}
  if(t.hasAttribute('data-tab'))draw(+t.dataset.tab);

@@ -1,6 +1,6 @@
 {
   "version": "2.11.7",
-  "released_at": "2026-12-20T12:35:20+08:00",
+  "released_at": "2026-12-20T12:44:55+08:00",
   "minimum_tests": 295,
   "eol": "lf",
   "file_count": 84,
@@ -38,8 +38,8 @@
       "bytes": 1921
     },
     "assets/private-dashboard.html": {
-      "sha256": "16a21bf1ed6bdcd20939c9147bc5fb7ad152a637e5a740a9c208397866a61bd9",
-      "bytes": 27909
+      "sha256": "63e10fbaa3054d384b94174b5baf0177a4bc1ed65966e6b27fcfa58318cf1e4c",
+      "bytes": 28688
     },
     "assets/style-v211.css": {
       "sha256": "1c5f8adb35b6c8b439f4a623fbf064189ef3e338dad0b5e018691a3bf142247c",
