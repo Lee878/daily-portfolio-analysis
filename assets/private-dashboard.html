@@ -150,9 +150,11 @@ const short=(v,n=56)=>{const t=clean(v);return esc(t.length>n?t.slice(0,n)+'…'
 function explain(v){
  const paras=(Array.isArray(v)?v:[v]).map(clean).filter(Boolean);
  const full=paras.flatMap(p=>p.split(/(?=[②③④⑤⑥⑦⑧⑨])/)).map(p=>'<p>'+esc(p)+'</p>').join('');
- if(paras.join('').length<=95)return full;
- const preview=paras[0].split(/(?<=[。！？])/)[0];
- return '<div class="story"><p>'+short(preview,95)+'</p><div hidden>'+full+'</div><button type="button" class="story-toggle" aria-expanded="false">继续阅读</button></div>';
+ if(paras.join('').length<=500)return full;
+ const preview=paras.join('\n').slice(0,240);
+ const end=Math.max(...Array.from('。！？；\n',c=>preview.lastIndexOf(c)));
+ const excerpt=end>=139?preview.slice(0,end+1).trimEnd():preview+'…';
+ return '<div class="story"><p>'+esc(excerpt).replace(/\n/g,'<br>')+'</p><div hidden>'+full+'</div><button type="button" class="story-toggle" aria-expanded="false">继续阅读</button></div>';
 }
 const lens=(title,v)=>clean(v)?'<div class="lens"><b>'+title+'</b>'+explain(v)+'</div>':'';
 const paths=['M3 10l9-7 9 7v10h-7v-6h-4v6H3z','M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6','M12 2a10 10 0 1 0 .1 0M16 8l-3 6-6 3 3-6z','M3 4v16h18M7 15l5-6 4 3 5-7','M5 3h14v18H5zM9 8h6M9 12h6M9 16h3'];
