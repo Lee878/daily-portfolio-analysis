@@ -49,8 +49,23 @@ def load_entry(root, row):
     if (meta.get("date", date) != date or meta.get("session", slot) != slot
             or not data.get("blocks") or not isinstance(data["blocks"], list)):
         return None
-    return dict(date=date, slot=slot, id=rid, at=stamp.astimezone(BJ).isoformat(),
-                **{k: data.get(k) for k in ("meta", "stats", "brief", "blocks", "sources", "sources_note", "regime")})
+    entry = dict(date=date, slot=slot, id=rid, at=stamp.astimezone(BJ).isoformat(),
+                 **{k: data.get(k) for k in ("meta", "stats", "brief", "blocks", "sources", "sources_note", "regime")})
+    # v2.13：每份 report 附加 research。新数据用顶层 research（校验后），否则从同一
+    # date/run_id 归档 evidence 回填合法新闻，绝不读取解锁码/真实报告/其他字段。
+    # v2.13-fix：与其他层一致地回读隔离凭据(debate_meta)并从冻结目录重算版本，
+    # 缺失/不匹配一律 isolated=false；凭据只作校验输入，绝不写进看板 entry。
+    try:
+        import research as _research
+        meta = data.get("debate_meta")
+        frozen_dir = root / "debate-input" / f"{slot}-{date}"
+        frozen_digest = _research.recompute_frozen(frozen_dir)[1] if frozen_dir.is_dir() else ""
+        entry["research"] = _research.attach_research(
+            data, folder / "evidence", date, slot, rid, meta=meta,
+            frozen_digest=frozen_digest)
+    except Exception:
+        entry["research"] = {"summary": "", "stocks": [], "opportunities": []}
+    return entry
 
 
 def collect(root, today, session=None):

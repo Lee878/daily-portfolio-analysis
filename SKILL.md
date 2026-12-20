@@ -214,6 +214,29 @@ python scripts/gate_check.py --report-root <daily-reports> --date <日期> \
 - 分析师结论引用数据点/新闻/产业链时，直接写证据 ID；**不在证据文件中的论据一律视为不存在**。
 - 重大事件周（FOMC/CPI/非农/重磅财报）输出 A/B/C 三情景概率，不预测明确方向。
 
+### Step 4.5 v2.13 投研研究层（全时段隔离 + research 对象）
+
+按 [research-protocol.md](references/research-protocol.md) 执行，三份时段模板与之一致：
+
+- **执行顺序**：采集 → 冻结 → 独立首轮 → 可选补证 → 交锋 → 裁决 → validate → 报告 → 发布。
+- **先冻结中性事实**：`scripts/debate_input.py --freeze --evidence <证据JSON...> --out <冻结目录>`
+  （`--freeze` 是 flag 不是子命令；冻结目录按 `<时段>-<当日>` 隔离），白名单裁剪 + 递归去倾向/对方观点/旧建议，
+  两名子代理首轮只读同一份冻结事实、互不可见、编号保留；同源只计一票；`--verify <目录>` 复核。
+- **全时段 isolated**：pre/noon/post 一律两名独立子代理，取消 inline；确需补证各方各限一次，
+  主控复核去重补入共享事实再过原门；首轮收齐后才交叉质询一次，正反各指对方最弱证据，独立裁决。
+- **隔离不可伪造**：`isolated=true` 必须有真实代理 run_id + 证据版本一致 + 交叉质询记录；
+  凭据留档 `data.json` 顶层 `debate_meta`，版本用 `research.py digest --dir <冻结目录>` 从内容重算（不信 version.json 自报），
+  缺失/不符一律强制 false；工具不足标未完成，真实证据不足不下结论，不编造概率。
+- **行业轮换机会**：每轮覆盖 A 股与美股，AI 常驻，其余按 `research.focus_sectors` 在医药/电力/银行/红利轮换；
+  找上下游瓶颈→催化→受益标的，区别直接证据与推测，无新机会允许空。
+- **research 对象**：`data.json` 顶层加 `research`（summary/stocks/opportunities 固定结构），
+  只写白名单字段；新闻标题/URL/来源/日期按证据重建、核心论点无依据整条清空、机会无有效链接剔除；
+  impact 三档、confidence 定性。由 `scripts/research.py` 机械校验与缺失降级，**不能只靠提示词加字段**；
+  `validate --meta <debate_meta.json> --frozen-dir <冻结目录>` 的 `critical` 非空须先修复或明确降级。
+- **历史回填**：无顶层 research 的报告由 `publish_dashboard.py` 从同 date/run_id 归档 evidence 回填合法新闻，
+  标「历史回填」，不假装经过新流程。
+- 保持持有偏好、无反馈不等于成交；本批不改持仓更新、不发通知。
+
 ### Step 5 填 data.json（渲染器出 HTML，MD 存档）
 
 - 按 [assets/data-schema.md](assets/data-schema.md) 填紧凑 data.json：v2.11 默认版式在旧字段
@@ -431,6 +454,7 @@ HTML 设计规范（Brief 浅色版式、响应式多空双栏、Regime 折叠�
 | 证据分级、覆盖率机械口径、红旗 | `references/evidence-standards.md` |
 | 完整分析流程（Regime/5视角/辩论/终审） | `references/analysis-workflow.md` |
 | 多空与风控辩论流程 | `references/debate-protocol.md` |
+| v2.13 投研研究（中性采集 / 隔离辩论 / 证据编号 / 行业轮换 / research 对象 / 历史回填） | `references/research-protocol.md` |
 | 市场量化模型（Regime/SEI/二八撕裂/连板梯队） | `references/market-models.md` |
 | 角色定义与 prompt | `references/agent-roles.md` |
 | 各市场数据源与信源白名单 | `references/data-sources.md` |

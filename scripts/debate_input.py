@@ -23,6 +23,7 @@ RLHF 训练出来的助手天然倾向给"不用慌"的建议。问题在于它�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -44,6 +45,16 @@ FORBIDDEN_KEYS = {
     "成本", "持仓", "浮盈", "浮亏", "数量",
 }
 
+# v2.13：冻结事实层额外剥掉「倾向 / 对方观点 / 旧建议」——首轮两名子代理只能看到
+# 同一份不带立场、不带历史结论的净化事实，防止被旧建议与对方观点锚定。
+# 这些键不会天然出现在证据本体里，但 agent 有时会把分析草稿与证据混写，故递归清除。
+STANCE_KEYS = {
+    "stance", "bias", "leaning", "view", "opinion", "old_advice", "prior_advice",
+    "suggestion", "recommendation", "conclusion", "judgement", "tendency",
+    "opponent", "opponent_view", "counter_view", "other_view", "debate",
+    "倾向", "立场", "观点", "对方观点", "旧建议", "历史建议", "上次建议", "结论", "建议",
+}
+
 
 def sanitize(ev: dict) -> dict:
     """按白名单重建一份干净输入。只保留行情/新闻/产业链/缺口。"""
@@ -63,6 +74,32 @@ def find_leaks(obj, path: str = "") -> list[str]:
         for i, v in enumerate(obj):
             leaks.extend(find_leaks(v, f"{path}[{i}]"))
     return leaks
+
+
+def _strip_stance(obj):
+    """递归剥掉倾向/对方观点/旧建议键，保留证据编号与数字（不改数据本体）。"""
+    import copy
+    if isinstance(obj, dict):
+        return {k: _strip_stance(v) for k, v in obj.items()
+                if str(k) not in STANCE_KEYS}
+    if isinstance(obj, list):
+        return [_strip_stance(v) for v in obj]
+    return copy.deepcopy(obj)
+
+
+def freeze(ev: dict) -> tuple[dict, str]:
+    """生成冻结净化事实：白名单裁剪 + 去倾向/对方观点/旧建议 + 证据版本摘要。
+
+    两名子代理首轮只看这份同源同字节的事实；返回 (冻结事实, 版本 sha256)。
+    """
+    import hashlib
+    clean = _strip_stance(sanitize(ev))
+    if find_leaks(clean):
+        raise ValueError("冻结后仍有禁用键")
+    version = hashlib.sha256(
+        json.dumps(clean, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    return clean, version
 
 
 def sanitize_file(src: Path, out_dir: Path) -> Path:
@@ -104,6 +141,8 @@ def main() -> int:
     ap.add_argument("--out", default="data/daily-reports/debate-input",
                     help="净化输出目录")
     ap.add_argument("--verify", help="扫描该目录，确认无禁用键")
+    ap.add_argument("--freeze", action="store_true",
+                    help="v2.13：生成冻结净化事实（额外去倾向/对方观点/旧建议）并写证据版本")
     args = ap.parse_args()
 
     if args.verify:
@@ -111,6 +150,26 @@ def main() -> int:
     if not args.evidence:
         ap.print_help()
         return 2
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if args.freeze:
+        versions = {}
+        for e in args.evidence:
+            ev = json.loads(Path(e).read_text(encoding="utf-8"))
+            clean, version = freeze(ev)
+            ticker = clean.get("ticker") or Path(e).stem
+            dst = out_dir / f"{ticker}.debate.json"
+            dst.write_text(json.dumps(clean, ensure_ascii=False, indent=2) + "\n",
+                           encoding="utf-8")
+            versions[str(ticker)] = version
+            print(f"[debate-input][freeze] {Path(e).name} → {dst} version={version[:12]}")
+        digest = hashlib.sha256(
+            json.dumps(versions, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        (out_dir / "version.json").write_text(
+            json.dumps({"schema": "v2.13-frozen", "digest": digest, "versions": versions},
+                       ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        return verify_dir(out_dir)
     for e in args.evidence:
         dst = sanitize_file(Path(e), Path(args.out))
         print(f"[debate-input] {Path(e).name} → {dst}")

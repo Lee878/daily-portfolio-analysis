@@ -119,6 +119,50 @@
 以及三层文案的可信度措辞（含正向成交/委托断言与工作日估算口径）。只改可见文字（保留 facts 与属性不变）同样会被拦；
 `check_v211_evidence()` 同步拒绝未来行情（data_as_of > report_time）、无凭证正向断言与无效/缺失手动反馈记录。
 
+### v2.13 新增：顶层 `research`（可选，加密看板消费）
+
+在 v2.11 结构之上可再追加一个顶层 `research`；渲染器与报告门**忽略**该字段，
+`run_daily.py` 的归档快照会原样保留它。固定结构与白名单见 `references/research-protocol.md`，
+只有下列字段会进入加密看板，其余一律丢弃：
+
+```json
+{
+  "research": {
+    "summary": "一句白话",
+    "stocks": [{
+      "code": "与卡片一致", "name": "",
+      "news": [{"title":"", "source":"", "date":"", "url":"", "impact":"利好|利空|中性", "why":"", "id":"nw-xxx"}],
+      "bull": "", "bear": "", "challenge": "交锋", "verdict": "白话裁决",
+      "short": "", "long": "", "confidence": "高|中|低|", "watch": "改变判断条件",
+      "isolated": false
+    }],
+    "opportunities": [{"name":"", "market":"A股|美股|港股", "sector":"", "catalyst":"",
+      "chain":"", "risk":"", "watch":"", "url":"", "source":"", "date":""}]
+  }
+}
+```
+
+约束（由 `scripts/research.py` 机械校验，失败按 `references/research-protocol.md` 降级）：
+
+- `code` 与卡片一致；`news.id` 必须是同一标的、同一天、同一时段证据里真实存在的编号，串票/假编号剔除；
+- 新闻标题/URL/来源/日期从对应证据条目**按证据重建**，换链接/改标题记 `critical`；
+  `url` 只留公网 http(s) 具体页，去凭据/私有网段/token 类查询与跟踪参数，无有效证据链接的条目剔除；
+- `impact` 仅三档（非法降级中性），`confidence` 仅定性档（数字概率清空）；
+- 观点文字里的 `[dp-xxx]/[nw-xxx]/[ch-xxx]` 必须为真实证据编号，非法编号剔除；删完编号无合法依据的核心论点整条清空；同源新闻去重；
+- 机会无有效证据链接整条剔除；`validate` 返回 `critical`，非空须先修复或明确降级；
+- `isolated=true` 必须有真实代理 run_id + 证据版本一致 + 交叉质询记录，否则强制 false；补证每方各限一次，超限只降级该标的。
+- 无顶层 `research` 的历史报告由 `publish_dashboard.py` 从同 date/run_id 归档 evidence 回填合法新闻，
+  标「历史回填」，不假装经过新流程。
+
+隔离执行凭据留档在顶层 `debate_meta`（`mode`/`tools_available`/`cross_examined`/`evidence_version`/
+`agents`[{ticker,side,run_id}]/`supplements`[{ticker,side}]），**只用于校验、不进加密看板**；
+`evidence_version` 用下方 `digest` 命令从冻结目录重算，不信 `version.json` 自报。
+
+校验命令（三份模板统一，`--meta`/`--frozen-dir` 不可省）：
+`python scripts/research.py validate --data <data.json> --evidence-dir data/daily-reports/evidence --date <当日> --session <时段> --meta <debate_meta.json> --frozen-dir data/daily-reports/debate-input/<时段>-<当日>`。
+冻结版本重算：`python scripts/research.py digest --dir data/daily-reports/debate-input/<时段>-<当日>`；
+冻结事实生成：`python scripts/debate_input.py --freeze --evidence <证据JSON...> --out data/daily-reports/debate-input/<时段>-<当日>`。
+
 ### 版式切换 / 回滚
 
 - `render_report.py --layout auto`：`schema` 以 `2.11` 开头走新版，否则走旧版 v2.10。

@@ -8,9 +8,10 @@
   "isolated_min_holdings": 8,
   "hide_cost_basis_in_debate": true,
   "_hide_cost_basis_note": "true = 辩论阶段把问题问成『该不该买』，不提已持有与成本；成本只在裁决阶段代入。避免持仓锚定。",
+  "_v213_note": "v2.13 起所有时段强制 isolated，inline 已取消；两个代理各限一次补证，主控复核去重后交叉质询一次。",
   "session_override": {
     "pre": "isolated",
-    "noon": "inline",
+    "noon": "isolated",
     "post": "isolated"
   }
 }
