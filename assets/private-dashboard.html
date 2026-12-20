@@ -72,15 +72,22 @@ footer{text-align:center;padding-top:10px}
 <span class="mark"><i></i><i></i><i></i></span>
 <h1>私人投资工作台</h1>
 <p class="muted">盘前 · 午间 · 盘后</p>
-<label for="key">个人解锁码</label>
-<input id="key" type="password" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="粘贴电脑上生成的解锁码" required>
+<button type="button" id="pair">首次使用 · 配对这台手机</button>
+<div id="pairing" hidden>
+<p>复制下方设备公钥，发回你的股票项目对话。收到配对回执后，在同一浏览器粘贴到下方即可。仅在自己的设备操作。</p>
+<textarea id="pub" readonly style="width:100%;height:64px" aria-label="设备公钥"></textarea>
+<button type="button" id="copy">复制设备公钥</button>
+</div>
+<label for="key">配对回执或个人解锁码</label>
+<input id="key" type="password" spellcheck="false" autocomplete="off" autocapitalize="none" placeholder="在此粘贴" required>
+<label><input type="checkbox" id="trust" style="width:auto;min-height:0"> 记住此浏览器，以后直接打开</label>
 <button type="submit">解锁看板</button>
 <p id="error" role="alert"></p>
 <p class="muted">报告在设备上解密。解锁码不会写入网址，请勿分享。</p>
 </form>
 <section id="desk" hidden>
 <header><b class="brand"><span class="mark"><i></i><i></i><i></i></span>私人投资工作台</b>
-<div><button id="reload">刷新</button> <button id="close">锁定</button></div></header>
+<div><button id="reload">刷新</button> <button id="close">退出并忘记</button></div></header>
 <nav class="nav" id="history"><select id="day" aria-label="历史报告日期"></select><div id="slots"></div></nav>
 <article id="report"></article>
 <footer>按报告时点更新 · 非实时行情<br>条件触发与模拟测算不代表实际成交</footer>
@@ -154,24 +161,59 @@ function render(r){
 function lock(){
  clearTimeout(expire);reports=[];$('desk').hidden=true;$('report').replaceChildren();$('day').replaceChildren();$('slots').replaceChildren();$('lock').hidden=false;$('key').value='';$('error').textContent='';opened=0;
 }
-$('close').onclick=lock;
+function device(value){
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open('dashboard-device',1);
+  req.onupgradeneeded=()=>req.result.createObjectStore('device');
+  req.onerror=()=>reject(req.error);
+  req.onsuccess=()=>{
+   const db=req.result,tx=db.transaction('device',value===undefined?'readonly':'readwrite'),s=tx.objectStore('device');
+   const r=value===undefined?s.get(1):value===null?s.clear():s.put(value,1);
+   tx.oncomplete=()=>{db.close();resolve(r.result)};
+   tx.onabort=()=>{db.close();reject(tx.error)};
+  };
+ });
+}
+const rsa={name:'RSA-OAEP',hash:'SHA-256'};
+$('pair').onclick=async()=>{
+ try{
+  let pair=await device();
+  if(!pair?.privateKey){
+   pair=await crypto.subtle.generateKey({...rsa,modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},false,['encrypt','decrypt']);
+   await device(pair);
+  }
+  $('pub').value='DPA1.'+btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('spki',pair.publicKey))));
+  $('pairing').hidden=false;$('trust').checked=true;
+ }catch{$('error').textContent='请用 Safari 普通标签页打开并允许网站存储。'}
+};
+$('copy').onclick=async()=>{
+ $('pub').select();
+ try{await navigator.clipboard.writeText($('pub').value);$('copy').textContent='已复制，请发回股票项目对话'}catch{$('copy').textContent='请长按选中的文字复制'}
+};
+$('close').onclick=async()=>{lock();try{await device(null);location.reload()}catch{$('error').textContent='请清除此站点数据以忘记设备。'}};
 $('reload').onclick=()=>{lock();location.reload()};
 $('day').onchange=()=>render(reports.find(o=>o.date===$('day').value));
 addEventListener('pagehide',lock);
 document.addEventListener('visibilitychange',()=>{if(opened&&Date.now()-opened>=1800000)lock()});
-$('lock').onsubmit=async e=>{
- e.preventDefault();$('error').textContent='';
- const secret=$('key').value.trim();$('key').value='';
+async function openReport(saved){
+ $('error').textContent='';
+ const secret=$('key').value.replace(/\s/g,'');$('key').value='';
  try{
    const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-   const k=await crypto.subtle.importKey('raw',bytes(secret.replace(/-/g,'+').replace(/_/g,'/')), 'AES-GCM',false,['decrypt']);
+   const material=saved?null:secret.startsWith('DPA2.')?await crypto.subtle.decrypt(rsa,(await device()).privateKey,bytes(secret.slice(5))):bytes(secret.replace(/-/g,'+').replace(/_/g,'/'));
+   const k=saved||await crypto.subtle.importKey('raw',material,'AES-GCM',false,['decrypt']);
    const raw=bytes($('DPA_LOCKED_V1').textContent.trim());
    const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12)},k,raw.slice(12));
    reports=JSON.parse(new TextDecoder().decode(data));
    $('day').replaceChildren(...Array.from(new Set(reports.map(x=>x.date)),d=>new Option(d,d)));
    render(reports[0]);$('lock').hidden=true;$('desk').hidden=false;opened=Date.now();expire=setTimeout(lock,1800000);
+   if(!saved&&$('trust').checked)try{await device(k)}catch{alert('本次已打开，但无法记住设备。请使用普通标签页。')}
  }catch{lock();$('error').textContent=window.isSecureContext?'解锁失败，请核对解锁码或刷新页面。':'请使用 HTTPS 打开看板。'}
 };
+$('lock').onsubmit=e=>{e.preventDefault();openReport()};
+async function restore(){try{const k=await device();if(k?.type==='secret'&&!opened)await openReport(k)}catch{}}
+addEventListener('pageshow',restore);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!opened)restore()});
 </script>
 </body>
 </html>
